@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Users, SlidersHorizontal, Eye } from 'lucide-react';
-import api from '../../config/shared/api';
 import Table from '../../components/shared/Table';
 import Loader from '../../components/shared/Loader';
 import { ManageClientsSkeleton } from '../../components/skeletons';
@@ -12,26 +12,12 @@ import { HerbIcon, WarningIcon, CheckCircleIcon, SearchIcon } from '../../compon
 
 export default function ClientAllergyProfiles() {
   const navigate = useNavigate();
-  const [clients, setClients] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const clientsQuery = useQuery({ queryKey: ['/admin/clients'] });
+  const clients = clientsQuery.data?.clients || [];
+  const loading = clientsQuery.isLoading;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'terminated'
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
-
-  useEffect(() => {
-    fetchClients();
-  }, []);
-
-  const fetchClients = async () => {
-    try {
-      const res = await api.get('/admin/clients');
-      setClients(res.data.clients || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredClients = clients.filter((c) => {
     const isTerminated = c.status === 'terminated';

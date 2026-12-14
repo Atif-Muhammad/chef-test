@@ -1,14 +1,117 @@
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
 const Dish = require('../../models/shared/Dish');
 const Category = require('../../models/shared/Category');
 const { serializeDish, serializeDishes } = require('../../services/shared/dishSerializer');
 
-// Dish CRUD
+// Dish CRUD with pagination and filtering
 exports.getAllDishesAdmin = async (req, res, next) => {
   try {
-    const dishes = await Dish.find().populate('categoryId', 'name slug').sort({ createdAt: -1 });
-    return res.json({ dishes: serializeDishes(dishes, true) });
+    const { page, limit, search, category, dietaryTag, allergen, status } = req.query;
+
+    const andConditions = [];
+
+    // 1. Search (name, description, cuisineTags)
+    if (search && search.trim()) {
+      const q = search.trim();
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      andConditions.push({
+        $or: [
+          { name: regex },
+          { description: regex },
+          { cuisineTags: regex },
+        ],
+      });
+    }
+
+    // 2. Category / Course
+    if (category && category.trim()) {
+      const catTrim = category.trim();
+      if (mongoose.Types.ObjectId.isValid(catTrim) && String(new mongoose.Types.ObjectId(catTrim)) === catTrim) {
+        andConditions.push({ categoryId: catTrim });
+      } else {
+        const escaped = catTrim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const catDocs = await Category.find({
+          name: new RegExp(`^${escaped}$`, 'i'),
+        }).select('_id');
+        const catIds = catDocs.map((c) => c._id);
+        const lower = catTrim.toLowerCase();
+
+        const catOr = [{ type: lower }];
+        if (catIds.length > 0) {
+          catOr.push({ categoryId: { $in: catIds } });
+        }
+        andConditions.push({ $or: catOr });
+      }
+    }
+
+    // 3. Dietary tag
+    if (dietaryTag && dietaryTag.trim()) {
+      const escaped = dietaryTag.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      andConditions.push({
+        dietaryTags: new RegExp(`^${escaped}$`, 'i'),
+      });
+    }
+
+    // 4. Allergen
+    if (allergen && allergen.trim()) {
+      const allg = allergen.trim();
+      if (allg === 'none') {
+        andConditions.push({
+          $or: [
+            { allergens: { $size: 0 } },
+            { allergens: { $exists: false } },
+          ],
+        });
+      } else if (allg === 'has_allergens') {
+        andConditions.push({
+          allergens: { $exists: true, $ne: [] },
+        });
+      } else {
+        const escaped = allg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        andConditions.push({
+          allergens: new RegExp(`^${escaped}$`, 'i'),
+        });
+      }
+    }
+
+    // 5. Status
+    if (status) {
+      if (status === 'active') {
+        andConditions.push({ isPublished: true });
+      } else if (status === 'inactive') {
+        andConditions.push({ isPublished: false });
+      }
+    }
+
+    const query = andConditions.length > 0 ? { $and: andConditions } : {};
+
+    const isPaginated = page !== undefined || limit !== undefined;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const pageLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+
+    const total = await Dish.countDocuments(query);
+
+    let dishQuery = Dish.find(query)
+      .populate('categoryId', 'name slug')
+      .sort({ createdAt: -1 });
+
+    if (isPaginated) {
+      dishQuery = dishQuery.skip((pageNum - 1) * pageLimit).limit(pageLimit);
+    }
+
+    const dishes = await dishQuery;
+    const serialized = serializeDishes(dishes, true);
+
+    return res.json({
+      dishes: serialized,
+      total,
+      page: isPaginated ? pageNum : 1,
+      limit: isPaginated ? pageLimit : total,
+      hasMore: isPaginated ? pageNum * pageLimit < total : false,
+    });
   } catch (err) {
     next(err);
   }
@@ -239,6 +342,28 @@ exports.deleteCategory = async (req, res, next) => {
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ message: 'Category not found.' });
     return res.json({ message: 'Category deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Bulk dish import: the admin UI parses the recipe library .xlsx in the browser and posts the dishes as JSON
+exports.bulkImportDishes = async (req, res, next) => {
+  try {
+    const { bulkCreateDishes } = require('../../services/shared/dishExcelService');
+    const dishesList = req.body.dishes;
+
+    if (!dishesList || !Array.isArray(dishesList) || dishesList.length === 0) {
+      return res.status(400).json({ message: 'No valid dishes provided for import.' });
+    }
+
+    const options = {
+      skipDuplicates: req.body.skipDuplicates !== false && req.body.skipDuplicates !== 'false',
+      defaultPublished: req.body.defaultPublished !== false && req.body.defaultPublished !== 'false',
+    };
+
+    const result = await bulkCreateDishes(dishesList, options);
+    return res.status(201).json(result);
   } catch (err) {
     next(err);
   }

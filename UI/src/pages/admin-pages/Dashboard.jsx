@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { RotateCw, Eye, ClipboardList, Filter } from 'lucide-react';
-import api from '../../config/shared/api';
 import { EyeIcon } from '../../components/shared/Icons';
 import CustomDatePicker from '../../components/shared/CustomDatePicker';
 import KebabMenu from '../../components/shared/KebabMenu';
@@ -31,7 +31,14 @@ export default function AdminDashboard() {
   const [dateFilter, setDateFilter] = useState(getDefaultDates);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
-  const [stats, setStats] = useState({
+  // Each dashboard section is its own query keyed on the date filter, so changing dates refetches automatically
+  const statsQuery = useQuery({ queryKey: ['/admin/analytics/stats', dateFilter] });
+  const trendsQuery = useQuery({ queryKey: ['/admin/analytics/trends', dateFilter] });
+  const popularDishesQuery = useQuery({ queryKey: ['/admin/analytics/popular-dishes', dateFilter] });
+  const submissionsQuery = useQuery({ queryKey: ['/admin/analytics/recent-submissions', dateFilter] });
+  const dietaryQuery = useQuery({ queryKey: ['/admin/analytics/dietary-preferences', dateFilter] });
+
+  const stats = statsQuery.data?.stats || {
     dishesCount: 0,
     clientsCount: 0,
     submissionsCount: 0,
@@ -41,113 +48,36 @@ export default function AdminDashboard() {
     pendingVisitsCount: 0,
     confirmedVisitsCount: 0,
     completedVisitsCount: 0,
-  });
-
-  const [recentSubmissions, setRecentSubmissions] = useState([]);
-  const [popularDishes, setPopularDishes] = useState([]);
-  const [dietaryPreferences, setDietaryPreferences] = useState([]);
-  const [trendPoints, setTrendPoints] = useState([]);
-
-  // Individual loading states
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [trendsLoading, setTrendsLoading] = useState(true);
-  const [popularDishesLoading, setPopularDishesLoading] = useState(true);
-  const [submissionsLoading, setSubmissionsLoading] = useState(true);
-  const [dietaryLoading, setDietaryLoading] = useState(true);
-
-  // Individual API calls for each dashboard section
-  const fetchStats = async (dates = dateFilter) => {
-    setStatsLoading(true);
-    try {
-      const res = await api.get('/admin/analytics/stats', { params: dates });
-      if (res.data?.stats) {
-        setStats(res.data.stats);
-      }
-    } catch (err) {
-      console.error('Failed to load stats', err);
-    } finally {
-      setStatsLoading(false);
-    }
   };
+  const trendPoints = Array.isArray(trendsQuery.data?.trendPoints) ? trendsQuery.data.trendPoints : [];
+  const popularDishes = Array.isArray(popularDishesQuery.data?.popularDishes) ? popularDishesQuery.data.popularDishes : [];
+  const recentSubmissions = (Array.isArray(submissionsQuery.data?.recentVisits) ? submissionsQuery.data.recentVisits : []).map((v) => ({
+    id: v._id,
+    clientName: v.userId?.name || 'Client',
+    visitDate: new Date(v.visitDate).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }),
+    dishes: `${v.dishes?.length || 0} dishes`,
+    status: v.status === 'confirmed' ? 'Confirmed' : v.status === 'pending' ? 'Submitted' : v.status,
+  }));
+  const dietaryPreferences = Array.isArray(dietaryQuery.data?.dietaryPreferences) ? dietaryQuery.data.dietaryPreferences : [];
 
-  const fetchTrends = async (dates = dateFilter) => {
-    setTrendsLoading(true);
-    try {
-      const res = await api.get('/admin/analytics/trends', { params: dates });
-      if (Array.isArray(res.data?.trendPoints)) {
-        setTrendPoints(res.data.trendPoints);
-      }
-    } catch (err) {
-      console.error('Failed to load trends', err);
-    } finally {
-      setTrendsLoading(false);
-    }
+  const statsLoading = statsQuery.isLoading;
+  const trendsLoading = trendsQuery.isLoading;
+  const popularDishesLoading = popularDishesQuery.isLoading;
+  const submissionsLoading = submissionsQuery.isLoading;
+  const dietaryLoading = dietaryQuery.isLoading;
+
+  // Date changes refetch via query keys; the refresh button refetches the current range
+  const fetchAllData = () => {
+    statsQuery.refetch();
+    trendsQuery.refetch();
+    popularDishesQuery.refetch();
+    submissionsQuery.refetch();
+    dietaryQuery.refetch();
   };
-
-  const fetchPopularDishes = async (dates = dateFilter) => {
-    setPopularDishesLoading(true);
-    try {
-      const res = await api.get('/admin/analytics/popular-dishes', { params: dates });
-      if (Array.isArray(res.data?.popularDishes)) {
-        setPopularDishes(res.data.popularDishes);
-      }
-    } catch (err) {
-      console.error('Failed to load popular dishes', err);
-    } finally {
-      setPopularDishesLoading(false);
-    }
-  };
-
-  const fetchRecentSubmissions = async (dates = dateFilter) => {
-    setSubmissionsLoading(true);
-    try {
-      const res = await api.get('/admin/analytics/recent-submissions', { params: dates });
-      if (Array.isArray(res.data?.recentVisits)) {
-        const mapped = res.data.recentVisits.map((v) => ({
-          id: v._id,
-          clientName: v.userId?.name || 'Client',
-          visitDate: new Date(v.visitDate).toLocaleDateString(undefined, {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-          }),
-          dishes: `${v.dishes?.length || 0} dishes`,
-          status: v.status === 'confirmed' ? 'Confirmed' : v.status === 'pending' ? 'Submitted' : v.status,
-        }));
-        setRecentSubmissions(mapped);
-      }
-    } catch (err) {
-      console.error('Failed to load submissions', err);
-    } finally {
-      setSubmissionsLoading(false);
-    }
-  };
-
-  const fetchDietaryPreferences = async (dates = dateFilter) => {
-    setDietaryLoading(true);
-    try {
-      const res = await api.get('/admin/analytics/dietary-preferences', { params: dates });
-      if (Array.isArray(res.data?.dietaryPreferences)) {
-        setDietaryPreferences(res.data.dietaryPreferences);
-      }
-    } catch (err) {
-      console.error('Failed to load dietary preferences', err);
-    } finally {
-      setDietaryLoading(false);
-    }
-  };
-
-  const fetchAllData = (dates = dateFilter) => {
-    fetchStats(dates);
-    fetchTrends(dates);
-    fetchPopularDishes(dates);
-    fetchRecentSubmissions(dates);
-    fetchDietaryPreferences(dates);
-  };
-
-  useEffect(() => {
-    fetchAllData(dateFilter);
-  }, []);
 
   // Dynamic Chart Points Calculation
   const maxTrendVal = Math.max(...(trendPoints.length > 0 ? trendPoints.map((p) => p.val) : [0]), 4);
@@ -236,7 +166,6 @@ export default function AdminDashboard() {
         onReset={() => {
           const d = getDefaultDates();
           setDateFilter(d);
-          fetchAllData(d);
         }}
         activeFiltersCount={
           dateFilter.from !== getDefaultDates().from || dateFilter.to !== getDefaultDates().to ? 1 : 0
@@ -253,7 +182,6 @@ export default function AdminDashboard() {
               onChange={(e) => {
                 const next = { ...dateFilter, from: e.target.value };
                 setDateFilter(next);
-                fetchAllData(next);
               }}
               style={{ width: '100%', height: '36px', fontSize: '0.76rem' }}
               wrapperStyle={{ width: '100%' }}
@@ -270,7 +198,6 @@ export default function AdminDashboard() {
               onChange={(e) => {
                 const next = { ...dateFilter, to: e.target.value };
                 setDateFilter(next);
-                fetchAllData(next);
               }}
               style={{ width: '100%', height: '36px', fontSize: '0.76rem' }}
               wrapperStyle={{ width: '100%' }}
@@ -300,7 +227,6 @@ export default function AdminDashboard() {
                       to: toDate.toISOString().split('T')[0],
                     };
                     setDateFilter(next);
-                    fetchAllData(next);
                   }}
                   style={{
                     padding: '4px 8px',

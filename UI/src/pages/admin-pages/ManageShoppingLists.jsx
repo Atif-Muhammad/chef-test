@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Clock, Layers, SlidersHorizontal, Eye, Copy, ArrowLeft, ClipboardList } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -34,8 +35,6 @@ import {
 
 export default function ManageShoppingLists() {
   const navigate = useNavigate();
-  const [visits, setVisits] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming', 'past', 'all'
   const [search, setSearch] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('All');
@@ -48,16 +47,12 @@ export default function ManageShoppingLists() {
 
   // "Fill from Previous Shopping List" modal state
   const [copyModalVisit, setCopyModalVisit] = useState(null);
-  const [allPastVisits, setAllPastVisits] = useState([]);
-  const [loadingCopyVisits, setLoadingCopyVisits] = useState(false);
   const [copySearch, setCopySearch] = useState('');
-  const [copySubmitting, setCopySubmitting] = useState(false);
   const [copySuccessMsg, setCopySuccessMsg] = useState('');
 
   // Consolidated multi-visit shopping list modal state
   const [combinedModalOpen, setCombinedModalOpen] = useState(false);
   const [combinedData, setCombinedData] = useState(null);
-  const [combinedLoading, setCombinedLoading] = useState(false);
 
   // Synchronize date defaults when tab switches
   const handleTabChange = (newTab) => {
@@ -84,18 +79,12 @@ export default function ManageShoppingLists() {
     }
   };
 
-  // Fetch visits filtered directly from backend API
+  const queryClient = useQueryClient();
+
+  // Visits filtered directly by the backend API (debounced filter changes)
+  const [visitParams, setVisitParams] = useState(null);
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchVisits();
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [activeTab, startDate, endDate, search, selectedStatus]);
-
-  const fetchVisits = async () => {
-    setLoading(true);
-    try {
       const params = {
         tab: activeTab,
       };
@@ -103,15 +92,32 @@ export default function ManageShoppingLists() {
       if (endDate) params.endDate = endDate;
       if (search.trim()) params.search = search.trim();
       if (selectedStatus !== 'All') params.status = selectedStatus;
+      setVisitParams(params);
+    }, 300);
 
-      const res = await api.get('/admin/visits', { params });
-      setVisits(res.data.visits || []);
-    } catch (err) {
-      console.error('Failed to load visits for shopping lists:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => clearTimeout(timer);
+  }, [activeTab, startDate, endDate, search, selectedStatus]);
+
+  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null });
+  const visits = visitsQuery.data?.visits || [];
+  const loading = visitParams === null || visitsQuery.isLoading;
+
+  // Candidate past lists for "Fill from Prev List" load when the copy modal opens
+  const copyVisitsQuery = useQuery({ queryKey: ['/admin/visits'], enabled: !!copyModalVisit });
+  const allPastVisits = (copyVisitsQuery.data?.visits || []).filter(
+    (v) => v._id !== copyModalVisit?._id && Array.isArray(v.shoppingList) && v.shoppingList.length > 0
+  );
+  const loadingCopyVisits = copyVisitsQuery.isLoading;
+
+  const copyMutation = useMutation({
+    mutationFn: ({ visitId, sourceVisitId }) => api.post(`/admin/visits/${visitId}/shopping-list/copy`, { sourceVisitId }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/admin/visits'] }),
+  });
+  const combinedMutation = useMutation({
+    mutationFn: (visitIds) => api.post('/admin/shopping-list/multi', { visitIds }),
+  });
+  const copySubmitting = copyMutation.isPending;
+  const combinedLoading = combinedMutation.isPending;
 
   // Table selection handlers
   const handleSelectRow = (id) => {
@@ -133,37 +139,13 @@ export default function ManageShoppingLists() {
     setCopyModalVisit(visit);
     setCopySearch('');
     setCopySuccessMsg('');
-    setLoadingCopyVisits(true);
-
-    try {
-      const res = await api.get('/admin/visits');
-      const all = res.data.visits || [];
-      const withLists = all.filter(
-        (v) => v._id !== visit._id && Array.isArray(v.shoppingList) && v.shoppingList.length > 0
-      );
-      setAllPastVisits(withLists);
-    } catch (err) {
-      console.error('Failed to load past visits for shopping list copying', err);
-    } finally {
-      setLoadingCopyVisits(false);
-    }
   };
 
   // Perform Copy from Previous Visit
   const handleExecuteCopy = async (sourceVisit) => {
     if (!copyModalVisit) return;
-    setCopySubmitting(true);
     try {
-      const res = await api.post(`/admin/visits/${copyModalVisit._id}/shopping-list/copy`, {
-        sourceVisitId: sourceVisit._id,
-      });
-
-      // Update state locally
-      setVisits((prev) =>
-        prev.map((v) =>
-          v._id === copyModalVisit._id ? { ...v, shoppingList: res.data.shoppingList } : v
-        )
-      );
+      const res = await copyMutation.mutateAsync({ visitId: copyModalVisit._id, sourceVisitId: sourceVisit._id });
 
       setCopySuccessMsg(
         `Filled ${res.data.shoppingList?.length || 0} items from visit on ${formatLocalDate(
@@ -172,8 +154,6 @@ export default function ManageShoppingLists() {
       );
     } catch (err) {
       alert(`Copy failed: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setCopySubmitting(false);
     }
   };
 
@@ -184,16 +164,13 @@ export default function ManageShoppingLists() {
       return;
     }
 
-    setCombinedLoading(true);
     setCombinedModalOpen(true);
     try {
-      const res = await api.post('/shopping-list/multi', { visitIds: idsToCombine });
+      const res = await combinedMutation.mutateAsync(idsToCombine);
       setCombinedData(res.data);
     } catch (err) {
       alert(`Consolidation failed: ${err.response?.data?.message || err.message}`);
       setCombinedModalOpen(false);
-    } finally {
-      setCombinedLoading(false);
     }
   };
 

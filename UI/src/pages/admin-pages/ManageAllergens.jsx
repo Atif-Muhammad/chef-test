@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
 import Button from '../../components/shared/Button';
@@ -11,34 +12,31 @@ import KebabMenu from '../../components/shared/KebabMenu';
 import { WarningIcon, ShieldIcon, EditIcon, TrashIcon, SearchIcon } from '../../components/shared/Icons';
 
 export default function ManageAllergens() {
-  const [allergens, setAllergens] = useState([]);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   // Form Dialog state (Add / Edit)
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  useEffect(() => {
-    fetchAllergens();
-  }, []);
+  const queryClient = useQueryClient();
+  const allergensQuery = useQuery({ queryKey: ['/admin/allergens'] });
+  const allergens = allergensQuery.data?.allergens || [];
+  const loading = allergensQuery.isLoading;
+  const refreshAllergens = () => queryClient.invalidateQueries({ queryKey: ['/admin/allergens'] });
 
-  const fetchAllergens = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/allergens');
-      setAllergens(res.data.allergens || []);
-    } catch (err) {
-      console.error('Failed to fetch allergens:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const saveMutation = useMutation({
+    mutationFn: ({ id, body }) => (id ? api.put(`/admin/allergens/${id}`, body) : api.post('/admin/allergens', body)),
+    onSuccess: refreshAllergens,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/admin/allergens/${id}`),
+    onSuccess: refreshAllergens,
+  });
+  const submitting = saveMutation.isPending;
+  const deleting = deleteMutation.isPending;
 
   const handleOpenAdd = () => {
     setEditingId(null);
@@ -66,33 +64,21 @@ export default function ManageAllergens() {
     if (e && e.preventDefault) e.preventDefault();
     if (!name.trim()) return;
 
-    setSubmitting(true);
     try {
-      if (editingId) {
-        await api.put(`/admin/allergens/${editingId}`, { name: name.trim(), slug: slug.trim() });
-      } else {
-        await api.post('/admin/allergens', { name: name.trim(), slug: slug.trim() });
-      }
+      await saveMutation.mutateAsync({ id: editingId, body: { name: name.trim(), slug: slug.trim() } });
       handleCloseForm();
-      await fetchAllergens();
     } catch (err) {
       alert(`Save error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    setDeleting(true);
     try {
-      await api.delete(`/admin/allergens/${deleteTarget._id}`);
+      await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
-      await fetchAllergens();
     } catch (err) {
       alert(`Delete error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setDeleting(false);
     }
   };
 

@@ -7,7 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const userAuthController = require('../../controllers/user-controllers/auth.controller');
 const selectionController = require('../../controllers/user-controllers/selection.controller');
 const favouriteController = require('../../controllers/user-controllers/favourite.controller');
-const { requireClient, checkClientActive } = require('../../middleware/auth.middleware');
+const { authorize } = require('../../middleware/auth.middleware');
 const Allergy = require('../../models/shared/Allergy');
 
 // Multer storage for client profile photos -> /uploads/clients/[clientid]/[filename]
@@ -42,17 +42,16 @@ const uploadClientPhoto = multer({
   fileFilter: clientPhotoFilter,
 });
 
-// All user routes require authenticated and strictly active client
-router.use(requireClient);
-router.use(checkClientActive);
+// RBAC: every user endpoint requires an authenticated, strictly active client
+const client = authorize('client');
 
 // Profile
-router.put('/profile', userAuthController.updateProfile);
-router.post('/profile/photo', uploadClientPhoto.single('photo'), userAuthController.uploadProfilePhoto);
-router.put('/profile/photo', uploadClientPhoto.single('photo'), userAuthController.uploadProfilePhoto);
+router.put('/profile', client, userAuthController.updateProfile);
+router.post('/profile/photo', client, uploadClientPhoto.single('photo'), userAuthController.uploadProfilePhoto);
+router.put('/profile/photo', client, uploadClientPhoto.single('photo'), userAuthController.uploadProfilePhoto);
 
 // Master Allergens catalog for clients
-router.get('/allergens', async (req, res, next) => {
+router.get('/allergens', client, async (req, res, next) => {
   try {
     const allergens = await Allergy.find().sort({ name: 1 });
     return res.json({ allergens });
@@ -62,15 +61,15 @@ router.get('/allergens', async (req, res, next) => {
 });
 
 // Visits & Selections
-router.post('/visits', selectionController.createVisitSelection);
-router.get('/visits/history', selectionController.getVisitHistory);
-router.get('/visits/by-date', selectionController.getVisitByDate);
-router.get('/visits/:id', selectionController.getVisitById);
-router.patch('/visits/:id/cancel', selectionController.cancelVisitSelection);
+router.post('/visits', client, selectionController.createVisitSelection);
+router.get('/visits/history', client, selectionController.getVisitHistory);
+router.get('/visits/by-date', client, selectionController.getVisitByDate);
+router.get('/visits/:id', client, selectionController.getVisitById);
+router.patch('/visits/:id/cancel', client, selectionController.cancelVisitSelection);
 
 // Favourites
-router.get('/favourites', favouriteController.getFavourites);
-router.post('/favourites/:dishId', favouriteController.addFavourite);
-router.delete('/favourites/:dishId', favouriteController.removeFavourite);
+router.get('/favourites', client, favouriteController.getFavourites);
+router.post('/favourites/:dishId', client, favouriteController.addFavourite);
+router.delete('/favourites/:dishId', client, favouriteController.removeFavourite);
 
 module.exports = router;

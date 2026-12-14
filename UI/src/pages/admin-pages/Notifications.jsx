@@ -1,62 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Clock, Calendar, ArrowRight, ExternalLink, RefreshCw } from 'lucide-react';
 import api from '../../config/shared/api';
 
 export default function AdminNotifications() {
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
-  const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, [filter]);
+  const queryClient = useQueryClient();
+  const notificationsQuery = useQuery({
+    queryKey: ['/notifications', { limit: 50, unreadOnly: filter === 'unread' }],
+  });
+  const notifications = notificationsQuery.data?.notifications || [];
+  const unreadCount = notificationsQuery.data?.unreadCount || 0;
+  const loading = notificationsQuery.isLoading;
+  const fetchNotifications = () => notificationsQuery.refetch();
 
-  const fetchNotifications = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/notifications', {
-        params: {
-          limit: 50,
-          unreadOnly: filter === 'unread',
-        },
-      });
-      setNotifications(res.data?.notifications || []);
-      setUnreadCount(res.data?.unreadCount || 0);
-    } catch (err) {
-      console.error('Failed to fetch admin notifications:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Invalidating the '/notifications' prefix also refreshes the sidebar unread badge
+  const refreshNotifications = () => queryClient.invalidateQueries({ queryKey: ['/notifications'] });
+  const markAllReadMutation = useMutation({
+    mutationFn: () => api.patch('/notifications/read-all'),
+    onSuccess: refreshNotifications,
+  });
+  const markReadMutation = useMutation({
+    mutationFn: (id) => api.patch(`/notifications/${id}/read`),
+    onSuccess: refreshNotifications,
+  });
+  const actionLoading = markAllReadMutation.isPending;
 
   const handleMarkAllRead = async () => {
     if (unreadCount === 0 || actionLoading) return;
-    setActionLoading(true);
     try {
-      await api.patch('/notifications/read-all');
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      setUnreadCount(0);
-      window.dispatchEvent(new CustomEvent('notifications-updated'));
+      await markAllReadMutation.mutateAsync();
     } catch (err) {
       console.error('Failed to mark all as read:', err);
-    } finally {
-      setActionLoading(false);
     }
   };
 
   const handleCardClick = async (notif) => {
     if (!notif.isRead) {
       try {
-        await api.patch(`/notifications/${notif._id}/read`);
-        setNotifications((prev) =>
-          prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n))
-        );
-        setUnreadCount((c) => Math.max(0, c - 1));
-        window.dispatchEvent(new CustomEvent('notifications-updated'));
+        await markReadMutation.mutateAsync(notif._id);
       } catch (err) {
         console.error('Failed to mark notification as read:', err);
       }

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Shield, SlidersHorizontal, Eye, Heart, ArrowRight } from 'lucide-react';
-import api from '../../config/shared/api';
 import Table from '../../components/shared/Table';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -15,8 +15,9 @@ export default function ManageClients() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const searchParam = searchParams.get('search');
-  const [clients, setClients] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const clientsQuery = useQuery({ queryKey: ['/admin/clients'] });
+  const clients = clientsQuery.data?.clients || [];
+  const loading = clientsQuery.isLoading;
   const [search, setSearch] = useState(searchParam || '');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedClientFavs, setSelectedClientFavs] = useState(null);
@@ -27,22 +28,6 @@ export default function ManageClients() {
       setSearch(searchParam);
     }
   }, [searchParam]);
-
-  useEffect(() => {
-    fetchClients();
-  }, []);
-
-  const fetchClients = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/clients');
-      setClients(res.data.clients || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filtered = clients.filter((c) => {
     const isTerminated = c.status === 'terminated';

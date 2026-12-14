@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, SlidersHorizontal, Eye, Edit3, Trash2 } from 'lucide-react';
+import { Plus, SlidersHorizontal, Eye, Edit3, Trash2, FileSpreadsheet } from 'lucide-react';
 import api from '../../config/shared/api';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
@@ -9,6 +10,7 @@ import { ManageDishesSkeleton } from '../../components/skeletons';
 import CustomSelect from '../../components/shared/CustomSelect';
 import FilterDrawer from '../../components/shared/FilterDrawer';
 import KebabMenu from '../../components/shared/KebabMenu';
+import BulkDishImportModal from '../../components/admin-components/BulkDishImportModal';
 import { truncateWords } from '../../utils/formatters';
 import DataTable, {
   CategoryBadge,
@@ -40,23 +42,54 @@ export default function ManageDishes() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const searchParam = searchParams.get('search');
-  const [dishes, setDishes] = useState([]);
   const [search, setSearch] = useState(searchParam || '');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedDietaryTag, setSelectedDietaryTag] = useState('');
   const [selectedAllergen, setSelectedAllergen] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Modals & Menu State
   const [viewDish, setViewDish] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [statusToggleTarget, setStatusToggleTarget] = useState(null);
-  const [togglingStatus, setTogglingStatus] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+
+  // Pagination & Infinite Scroll State (~10 dishes per fetch)
+  const sentinelRef = useRef(null);
+
+  // Filter options loaded from DB with canonical fallbacks
+  const defaultCategories = [
+    'Main',
+    'Side',
+    'Soup',
+    'Dessert',
+    'Kids',
+  ];
+  const defaultAllergens = [
+    'Dairy',
+    'Gluten',
+    'Fish',
+    'Shellfish',
+    'Tree Nuts',
+    'Peanuts',
+    'Eggs',
+    'Soy',
+    'Sesame',
+  ];
+  const dietaryTagsList = [
+    'Gluten-Free',
+    'Dairy-Free',
+    'Vegetarian',
+    'Vegan',
+    'Halal',
+    'Kosher',
+    'Nut-Free',
+    'High-Protein',
+    'Low-Carb',
+  ];
 
   useEffect(() => {
     if (searchParam !== null && searchParam !== undefined) {
@@ -64,28 +97,92 @@ export default function ManageDishes() {
     }
   }, [searchParam]);
 
-  useEffect(() => {
-    fetchDishes();
-  }, []);
+  const queryClient = useQueryClient();
+  const refreshDishes = () => queryClient.invalidateQueries({ queryKey: ['/admin/dishes'] });
 
-  const fetchDishes = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/dishes');
-      setDishes(res.data.dishes || []);
-    } catch (err) {
-      console.error('Failed to fetch dishes:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Master categories and allergens for filter dropdowns, merged with canonical fallbacks
+  const categoriesQuery = useQuery({ queryKey: ['/admin/categories'] });
+  const allergensQuery = useQuery({ queryKey: ['/admin/allergens'] });
+  const availableCategories = Array.from(
+    new Set([...defaultCategories, ...(categoriesQuery.data?.categories || []).map((c) => c.name)])
+  );
+  const availableAllergens = Array.from(
+    new Set([...defaultAllergens, ...(allergensQuery.data?.allergens || []).map((a) => a.name)])
+  );
+
+  // Debounced filters (resets to page 1 via a new query key)
+  const buildFilters = () => ({
+    search: search.trim() || undefined,
+    category: selectedCategory || undefined,
+    dietaryTag: selectedDietaryTag || undefined,
+    allergen: selectedAllergen || undefined,
+    status: selectedStatus || undefined,
+  });
+  const [filters, setFilters] = useState(buildFilters);
+  useEffect(() => {
+    const timer = setTimeout(() => setFilters(buildFilters()), 250);
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory, selectedDietaryTag, selectedAllergen, selectedStatus]);
+
+  // Paginated dish fetch (~10 dishes per page)
+  const dishesQuery = useInfiniteQuery({
+    queryKey: ['/admin/dishes', filters, 'infinite'],
+    queryFn: ({ pageParam, signal }) =>
+      api.get('/admin/dishes', { params: { ...filters, page: pageParam, limit: 10 }, signal }).then((res) => res.data),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) => {
+      const total = lastPage.total ?? (lastPage.dishes || []).length;
+      const more = lastPage.hasMore ?? allPages.length * 10 < total;
+      return more ? allPages.length + 1 : undefined;
+    },
+  });
+  const pages = dishesQuery.data?.pages || [];
+  const dishes = Array.from(
+    new Map(pages.flatMap((p) => p.dishes || []).map((d) => [d._id, d])).values()
+  );
+  const lastPage = pages[pages.length - 1];
+  const totalDishes = lastPage ? lastPage.total ?? (lastPage.dishes || []).length : 0;
+  const hasMore = dishesQuery.hasNextPage;
+  const loading = dishesQuery.isLoading;
+  const loadingMore = dishesQuery.isFetchingNextPage;
+  const fetchNextPage = dishesQuery.fetchNextPage;
+
+  // Infinite scroll trigger via IntersectionObserver
+  useEffect(() => {
+    if (!hasMore || loading || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMore && !loading && !loadingMore) {
+          fetchNextPage();
+        }
+      },
+      { threshold: 0.1, rootMargin: '250px' }
+    );
+
+    const el = sentinelRef.current;
+    if (el) observer.observe(el);
+
+    return () => {
+      if (el) observer.unobserve(el);
+    };
+  }, [hasMore, loading, loadingMore, fetchNextPage]);
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/admin/dishes/${id}`),
+    onSuccess: refreshDishes,
+  });
+  const toggleStatusMutation = useMutation({
+    mutationFn: ({ id, isPublished }) => api.put(`/admin/dishes/${id}`, { isPublished }),
+    onSuccess: refreshDishes,
+  });
+  const deleting = deleteMutation.isPending;
+  const togglingStatus = toggleStatusMutation.isPending;
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    setDeleting(true);
     try {
-      await api.delete(`/admin/dishes/${deleteTarget._id}`);
-      setDishes((prev) => prev.filter((d) => d._id !== deleteTarget._id));
+      await deleteMutation.mutateAsync(deleteTarget._id);
       setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget._id));
       if (viewDish?._id === deleteTarget._id) {
         setViewDish(null);
@@ -93,8 +190,6 @@ export default function ManageDishes() {
       setDeleteTarget(null);
     } catch (err) {
       alert(`Delete failed: ${err.message}`);
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -104,57 +199,53 @@ export default function ManageDishes() {
 
   const handleConfirmToggleStatus = async () => {
     if (!statusToggleTarget) return;
-    setTogglingStatus(true);
     try {
-      const newStatus = !statusToggleTarget.isPublished;
-      const updated = await api.put(`/admin/dishes/${statusToggleTarget._id}`, {
-        isPublished: newStatus,
+      const updated = await toggleStatusMutation.mutateAsync({
+        id: statusToggleTarget._id,
+        isPublished: !statusToggleTarget.isPublished,
       });
       const updatedDish = updated.data.dish;
-      setDishes((prev) => prev.map((d) => (d._id === statusToggleTarget._id ? updatedDish : d)));
       if (viewDish?._id === statusToggleTarget._id) {
         setViewDish(updatedDish);
       }
       setStatusToggleTarget(null);
     } catch (err) {
       alert(`Status update failed: ${err.message}`);
-    } finally {
-      setTogglingStatus(false);
     }
   };
 
-  // Dynamic lists for filter dropdowns
-  const categoriesList = Array.from(
-    new Set(dishes.map((d) => d.categoryId?.name || d.course).filter(Boolean))
-  );
-
-  const dietaryTagsList = Array.from(
-    new Set(dishes.flatMap((d) => d.dietaryTags || []).filter(Boolean))
-  );
-
-  const allergensList = Array.from(
-    new Set(
-      dishes
-        .flatMap((d) => (d.allergens || []).map((a) => (typeof a === 'string' ? a : a.name)))
-        .filter(Boolean)
-    )
-  );
-
   const categoryOptions = [
     { value: '', label: 'All Categories' },
-    ...categoriesList.map((cat) => ({ value: cat, label: cat })),
+    ...Array.from(
+      new Set([
+        ...availableCategories,
+        ...dishes.map((d) => d.categoryId?.name || d.course).filter(Boolean),
+      ])
+    ).map((cat) => ({ value: cat, label: cat })),
   ];
 
   const dietaryOptions = [
     { value: '', label: 'All Dietary Tags' },
-    ...dietaryTagsList.map((tag) => ({ value: tag, label: tag })),
+    ...Array.from(
+      new Set([
+        ...dietaryTagsList,
+        ...dishes.flatMap((d) => d.dietaryTags || []).filter(Boolean),
+      ])
+    ).map((tag) => ({ value: tag, label: tag })),
   ];
 
   const allergenOptions = [
     { value: '', label: 'Allergens' },
     { value: 'none', label: 'Allergen Free (None)' },
     { value: 'has_allergens', label: 'Contains Allergens' },
-    ...allergensList.map((allg) => ({ value: allg, label: `Contains ${allg}` })),
+    ...Array.from(
+      new Set([
+        ...availableAllergens,
+        ...dishes
+          .flatMap((d) => (d.allergens || []).map((a) => (typeof a === 'string' ? a : a.name)))
+          .filter(Boolean),
+      ])
+    ).map((allg) => ({ value: allg, label: `Contains ${allg}` })),
   ];
 
   const statusOptions = [
@@ -170,47 +261,6 @@ export default function ManageDishes() {
     setSelectedAllergen('');
     setSelectedStatus('');
   };
-
-  const filteredDishes = dishes.filter((d) => {
-    if (search) {
-      const q = search.toLowerCase();
-      const match =
-        d.name?.toLowerCase().includes(q) ||
-        d.description?.toLowerCase().includes(q) ||
-        d.categoryId?.name?.toLowerCase().includes(q);
-      if (!match) return false;
-    }
-
-    if (selectedCategory) {
-      const catName = d.categoryId?.name || d.course || '';
-      if (catName.toLowerCase() !== selectedCategory.toLowerCase()) return false;
-    }
-
-    if (selectedDietaryTag) {
-      const tags = d.dietaryTags || [];
-      const hasTag = tags.some((t) => t.toLowerCase() === selectedDietaryTag.toLowerCase());
-      if (!hasTag) return false;
-    }
-
-    if (selectedAllergen) {
-      const allergens = (d.allergens || []).map((a) => (typeof a === 'string' ? a : a.name || ''));
-      if (selectedAllergen === 'none') {
-        if (allergens.length > 0) return false;
-      } else if (selectedAllergen === 'has_allergens') {
-        if (allergens.length === 0) return false;
-      } else {
-        const hasAllergen = allergens.some((a) => a.toLowerCase() === selectedAllergen.toLowerCase());
-        if (!hasAllergen) return false;
-      }
-    }
-
-    if (selectedStatus) {
-      if (selectedStatus === 'active' && !d.isPublished) return false;
-      if (selectedStatus === 'inactive' && d.isPublished) return false;
-    }
-
-    return true;
-  });
 
   const activeFilterCount = [
     selectedCategory,
@@ -339,7 +389,7 @@ export default function ManageDishes() {
     },
   ];
 
-  if (loading) return <ManageDishesSkeleton />;
+  if (loading && dishes.length === 0) return <ManageDishesSkeleton />;
 
   return (
     <div className="admin-page-container">
@@ -349,6 +399,17 @@ export default function ManageDishes() {
           Manage Dishes
         </h1>
         <div className="admin-title-actions">
+          <button
+            type="button"
+            className="admin-action-btn-labeled"
+            onClick={() => setBulkImportOpen(true)}
+            title="Bulk Import Dishes (.xlsx)"
+            aria-label="Bulk Import Dishes (.xlsx)"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Bulk Import (XLSX)</span>
+          </button>
+
           <Link
             to="/admin/dishes/new"
             className="admin-action-btn"
@@ -360,7 +421,7 @@ export default function ManageDishes() {
         </div>
       </div>
       <p className="admin-page-subtitle">
-        Master recipe oversight, allergen tags, and client catalogue controls ({dishes.length} total entries)
+        Master recipe oversight, allergen tags, and client catalogue controls ({totalDishes} total entries)
       </p>
 
       {/* Main Page Search & Filter Toggle Bar */}
@@ -479,7 +540,7 @@ export default function ManageDishes() {
       {/* Dishes Table */}
       <DataTable
         columns={columns}
-        data={filteredDishes}
+        data={dishes}
         selectable={true}
         selectedIds={selectedIds}
         style={{ boxShadow: 'none' }}
@@ -489,10 +550,56 @@ export default function ManageDishes() {
           );
         }}
         onSelectAll={(all) => {
-          setSelectedIds(all ? filteredDishes.map((d) => d._id) : []);
+          setSelectedIds(all ? dishes.map((d) => d._id) : []);
         }}
-        emptyMessage="No dishes match search criteria."
+        emptyMessage={loading ? 'Loading dishes...' : 'No dishes match search criteria.'}
       />
+
+      {/* Infinite Scroll Sentinel & Status Footers */}
+      <div ref={sentinelRef} style={{ minHeight: '12px' }} />
+
+      {loadingMore && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            padding: '16px',
+            color: '#716c62',
+            fontSize: '0.78rem',
+          }}
+        >
+          <Loader size="sm" />
+          <span>Loading more dishes...</span>
+        </div>
+      )}
+
+      {hasMore && !loadingMore && !loading && (
+        <div style={{ textAlign: 'center', padding: '12px 0 18px' }}>
+          <button
+            type="button"
+            className="admin-action-btn-labeled"
+            onClick={() => fetchNextPage()}
+            style={{ margin: '0 auto', fontSize: '0.74rem' }}
+          >
+            Load More Dishes ({dishes.length} of {totalDishes})
+          </button>
+        </div>
+      )}
+
+      {!hasMore && dishes.length > 0 && !loading && (
+        <div
+          style={{
+            textAlign: 'center',
+            padding: '14px 0 24px',
+            color: '#8c857b',
+            fontSize: '0.74rem',
+          }}
+        >
+          Showing all {totalDishes} dishes in catalogue
+        </div>
+      )}
 
       {/* =========================================================================
           1. VIEW DETAIL DIALOG FOR DISH (Horizontal Sectioned Admin Recipe View)
@@ -1271,6 +1378,13 @@ export default function ManageDishes() {
           </div>
         </Dialog>
       )}
+
+      {/* Bulk Dishes XLSX Import Modal */}
+      <BulkDishImportModal
+        isOpen={bulkImportOpen}
+        onClose={() => setBulkImportOpen(false)}
+        onSuccess={refreshDishes}
+      />
     </div>
   );
 }

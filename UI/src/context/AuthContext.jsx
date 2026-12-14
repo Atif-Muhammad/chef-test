@@ -1,11 +1,22 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../config/shared/api';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const meQuery = useQuery({ queryKey: ['/auth/me'] });
+  const user = meQuery.data?.user ?? null;
+  const loading = meQuery.isLoading;
+  const setUser = (nextUser) => queryClient.setQueryData(['/auth/me'], { user: nextUser });
+  const checkAuth = () => meQuery.refetch();
+
+  // Drop every cached response except the session itself so one account never sees another's data
+  const resetSession = (nextUser) => {
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== '/auth/me' });
+    setUser(nextUser);
+  };
   
   // Selection Cart state for client menu selection
   const [cart, setCart] = useState(() => {
@@ -21,46 +32,32 @@ export function AuthProvider({ children }) {
     localStorage.setItem('pcm_cart', JSON.stringify(cart));
   }, [cart]);
 
-  const checkAuth = async () => {
-    try {
-      const res = await api.get('/auth/me');
-      setUser(res.data.user);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loginClientMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/login', body).then((res) => res.data.user),
+    onSuccess: resetSession,
+  });
+  const registerClientMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/register', body).then((res) => res.data.user),
+    onSuccess: resetSession,
+  });
+  const loginAdminMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/admin-login', body).then((res) => res.data.admin),
+    onSuccess: resetSession,
+  });
+  const logoutMutation = useMutation({
+    mutationFn: () => api.post('/auth/logout'),
+    onSettled: () => resetSession(null),
+  });
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
+  const loginClient = (email, password) => loginClientMutation.mutateAsync({ email, password });
 
-  const loginClient = async (email, password) => {
-    const res = await api.post('/auth/login', { email, password });
-    setUser(res.data.user);
-    return res.data.user;
-  };
+  // `code` = 4-digit email verification code from POST /auth/register/send-code
+  const registerClient = (name, email, password, code, allergies = []) =>
+    registerClientMutation.mutateAsync({ name, email, password, code, allergies });
 
-  const registerClient = async (name, email, password, allergies = []) => {
-    const res = await api.post('/auth/register', { name, email, password, allergies });
-    setUser(res.data.user);
-    return res.data.user;
-  };
+  const loginAdmin = (email, password) => loginAdminMutation.mutateAsync({ email, password });
 
-  const loginAdmin = async (email, password) => {
-    const res = await api.post('/auth/admin-login', { email, password });
-    setUser(res.data.admin);
-    return res.data.admin;
-  };
-
-  const logout = async () => {
-    try {
-      await api.post('/auth/logout');
-    } finally {
-      setUser(null);
-    }
-  };
+  const logout = () => logoutMutation.mutateAsync();
 
   const addToCart = (dish) => {
     setCart((prev) => {

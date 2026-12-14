@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import api from '../../config/shared/api';
+import VerificationCodeInput from '../../components/shared/VerificationCodeInput';
 import {
   MailIcon,
   LockIcon,
@@ -29,6 +31,10 @@ export default function Register() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Sign-up steps: 'details' (name, email, terms) -> 'code' (4-digit email code) -> 'password'
+  const [step, setStep] = useState('details');
+  const [code, setCode] = useState('');
+  const [info, setInfo] = useState('');
 
   // If already authenticated as client, redirect to catalogue or target subpage
   useEffect(() => {
@@ -37,35 +43,79 @@ export default function Register() {
     }
   }, [user, navigate, redirectUrl]);
 
+  const sendCode = async () => {
+    const res = await api.post('/auth/register/send-code', {
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+    });
+    setInfo(res.data.message);
+  };
+
   const handleSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     setError('');
 
-    if (!formData.name.trim()) {
-      return setError('Please enter your full name.');
+    if (step === 'details') {
+      if (!formData.name.trim()) {
+        return setError('Please enter your full name.');
+      }
+      if (!formData.email.trim()) {
+        return setError('Please enter your email address.');
+      }
+      if (!agreeTerms) {
+        return setError('Please agree to the Terms & Conditions and Privacy Policy.');
+      }
     }
-    if (!formData.email.trim()) {
-      return setError('Please enter your email address.');
+    if (step === 'code' && !/^\d{4}$/.test(code)) {
+      return setError('Enter the 4-digit code from your email.');
     }
-    if (formData.password.length < 8) {
-      return setError('Password must be at least 8 characters with a number and a letter.');
-    }
-    if (formData.password !== formData.confirmPassword) {
-      return setError('Passwords do not match.');
-    }
-    if (!agreeTerms) {
-      return setError('Please agree to the Terms & Conditions and Privacy Policy.');
+    if (step === 'password') {
+      if (formData.password.length < 8 || !/[A-Za-z]/.test(formData.password) || !/\d/.test(formData.password)) {
+        return setError('Password must be at least 8 characters with a number and a letter.');
+      }
+      if (formData.password !== formData.confirmPassword) {
+        return setError('Passwords do not match.');
+      }
     }
 
     setLoading(true);
     try {
-      await registerClient(formData.name.trim(), formData.email.trim(), formData.password);
-      navigate(redirectUrl, { replace: true });
+      if (step === 'details') {
+        await sendCode();
+        setCode('');
+        setStep('code');
+      } else if (step === 'code') {
+        await api.post('/auth/verify-code', { email: formData.email.trim(), code, purpose: 'signup' });
+        setInfo('Email verified. Now set your password.');
+        setStep('password');
+      } else {
+        await registerClient(formData.name.trim(), formData.email.trim(), formData.password, code);
+        navigate(redirectUrl, { replace: true });
+      }
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your details.');
+      // Code expired / burned while on the password step: go back and request a new one
+      if (step === 'password' && /code/i.test(err.message || '')) setStep('code');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleResend = async () => {
+    setError('');
+    try {
+      await sendCode();
+      setCode('');
+    } catch (err) {
+      setError(err.message || 'Could not resend the code.');
+    }
+  };
+
+  const changeEmail = () => {
+    setError('');
+    setInfo('');
+    setCode('');
+    setStep('details');
   };
 
   return (
@@ -288,9 +338,27 @@ export default function Register() {
               {error}
             </div>
           )}
+          {info && !error && (
+            <div
+              style={{
+                padding: '7px 9px',
+                backgroundColor: '#f3f7ec',
+                color: '#3b4c1c',
+                borderRadius: '6px',
+                border: '1px solid #d6e2c2',
+                fontSize: '0.74rem',
+                marginBottom: '12px',
+                lineHeight: 1.35,
+              }}
+            >
+              {info}
+            </div>
+          )}
 
           {/* Form */}
           <form onSubmit={handleSubmit}>
+            {step === 'details' && (
+            <>
             {/* Full Name */}
             <div style={{ marginBottom: '9px' }}>
               <label
@@ -393,6 +461,28 @@ export default function Register() {
               </div>
             </div>
 
+            </>
+            )}
+
+            {step !== 'details' && (
+              <div style={{ fontSize: '0.74rem', color: '#57534e', marginBottom: '10px' }}>
+                Signing up as <strong style={{ color: '#292524' }}>{formData.email.trim()}</strong>{' '}
+                <button
+                  type="button"
+                  onClick={changeEmail}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#485c24', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 600 }}
+                >
+                  Change
+                </button>
+              </div>
+            )}
+
+            {step === 'code' && (
+              <VerificationCodeInput value={code} onChange={setCode} onResend={handleResend} />
+            )}
+
+            {step === 'password' && (
+            <>
             {/* Password */}
             <div style={{ marginBottom: '9px' }}>
               <label
@@ -532,7 +622,11 @@ export default function Register() {
               </div>
             </div>
 
+            </>
+            )}
+
             {/* Terms and Privacy Checkbox */}
+            {step === 'details' && (
             <div style={{ marginBottom: '14px' }}>
               <label
                 style={{
@@ -555,17 +649,26 @@ export default function Register() {
                 />
                 <span>
                   I agree to the{' '}
-                  <span style={{ color: '#292524', textDecoration: 'underline', fontWeight: 600 }}>
+                  <Link
+                    to="/terms-and-conditions"
+                    target="_blank"
+                    style={{ color: '#292524', textDecoration: 'underline', fontWeight: 600 }}
+                  >
                     Terms &amp; Conditions
-                  </span>{' '}
+                  </Link>{' '}
                   and{' '}
-                  <span style={{ color: '#292524', textDecoration: 'underline', fontWeight: 600 }}>
+                  <Link
+                    to="/privacy-policy"
+                    target="_blank"
+                    style={{ color: '#292524', textDecoration: 'underline', fontWeight: 600 }}
+                  >
                     Privacy Policy
-                  </span>
+                  </Link>
                   .
                 </span>
               </label>
             </div>
+            )}
 
             {/* Primary Create Account Button */}
             <button
@@ -595,7 +698,11 @@ export default function Register() {
                 if (!loading) e.currentTarget.style.backgroundColor = '#485c24';
               }}
             >
-              {loading ? 'Creating account...' : 'Create Account →'}
+              {step === 'details'
+                ? loading ? 'Sending code...' : 'Send Verification Code →'
+                : step === 'code'
+                  ? loading ? 'Verifying...' : 'Verify Email →'
+                  : loading ? 'Creating account...' : 'Create Account →'}
             </button>
 
             {/* Divider "OR" */}

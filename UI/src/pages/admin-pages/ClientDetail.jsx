@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import {
   Clock,
@@ -64,19 +65,10 @@ export default function ClientDetail() {
   }, []);
 
   // Section 1: Profile (Personal info, dietary, allergy, notes)
-  const [profileLoading, setProfileLoading] = useState(true);
-  const [client, setClient] = useState(null);
-  const [totalVisits, setTotalVisits] = useState(0);
-  const [latestVisit, setLatestVisit] = useState(null);
 
   // Section 2: Favourites
-  const [favouritesLoading, setFavouritesLoading] = useState(true);
-  const [favourites, setFavourites] = useState([]);
 
   // Section 3: Recent Orders / Visits
-  const [visitsLoading, setVisitsLoading] = useState(true);
-  const [visits, setVisits] = useState([]);
-  const [visitsTotalCount, setVisitsTotalCount] = useState(0);
 
   // Tabs state for mobile view: 'appointments' | 'dietary' | 'favourites'
   const [activeTab, setActiveTab] = useState('appointments');
@@ -117,80 +109,78 @@ export default function ClientDetail() {
    * INDEPENDENT API FETCHERS WITH DEDICATED LOADERS
    * ----------------------------------------------------------- */
 
-  // 1. Fetch Client Profile (Personal info, dietary, allergies, notes)
-  const fetchProfile = async () => {
-    setProfileLoading(true);
-    try {
-      const res = await api.get(`/admin/clients/${id}/profile`).catch(() =>
-        // Fallback to general client endpoint if profile subroute is not yet hit
-        api.get(`/admin/clients/${id}`)
-      );
-      if (res.data?.client) {
-        setClient(res.data.client);
-        setTotalVisits(res.data.totalVisits || 0);
-        setLatestVisit(res.data.latestVisit || null);
-      }
-    } catch (err) {
-      console.error('Failed to fetch client profile:', err);
-    } finally {
-      setProfileLoading(false);
-    }
-  };
+  const queryClient = useQueryClient();
 
-  // 2. Fetch Favorite Dishes
-  const fetchFavourites = async () => {
-    setFavouritesLoading(true);
-    try {
-      const res = await api.get(`/admin/clients/${id}/favourites`).catch(() =>
-        api.get(`/admin/clients/${id}`)
-      );
-      setFavourites(res.data?.favourites || res.data?.client?.favouriteDishes || []);
-    } catch (err) {
-      console.error('Failed to fetch client favourites:', err);
-    } finally {
-      setFavouritesLoading(false);
-    }
-  };
+  // 1. Client Profile (Personal info, dietary, allergies, notes); falls back to the general client endpoint
+  const profileQuery = useQuery({
+    queryKey: [`/admin/clients/${id}/profile`],
+    queryFn: () =>
+      api
+        .get(`/admin/clients/${id}/profile`)
+        .catch(() => api.get(`/admin/clients/${id}`))
+        .then((res) => res.data),
+  });
+  const client = profileQuery.data?.client || null;
+  const totalVisits = profileQuery.data?.totalVisits || 0;
+  const latestVisit = profileQuery.data?.latestVisit || null;
+  const profileLoading = profileQuery.isLoading;
 
-  // 3. Fetch Recent Orders / Visits (filters only reload this section!)
-  const fetchVisits = async () => {
-    setVisitsLoading(true);
-    try {
+  // 2. Favorite Dishes
+  const favouritesQuery = useQuery({
+    queryKey: [`/admin/clients/${id}/favourites`],
+    queryFn: () =>
+      api
+        .get(`/admin/clients/${id}/favourites`)
+        .catch(() => api.get(`/admin/clients/${id}`))
+        .then((res) => res.data),
+  });
+  const favourites = favouritesQuery.data?.favourites || favouritesQuery.data?.client?.favouriteDishes || [];
+  const favouritesLoading = favouritesQuery.isLoading;
+
+  // 3. Recent Orders / Visits (debounced date filters only reload this section)
+  const [visitParams, setVisitParams] = useState({});
+  useEffect(() => {
+    const timer = setTimeout(() => {
       const params = {};
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
-
-      const res = await api.get(`/admin/clients/${id}/visits`, { params }).catch(() =>
-        api.get(`/admin/clients/${id}`, { params })
-      );
-
-      const fetchedVisits = res.data?.visits || [
-        ...(res.data?.upcomingVisits || []),
-        ...(res.data?.pastVisits || []),
-      ];
-
-      setVisits(fetchedVisits);
-      setVisitsTotalCount(res.data?.totalVisits || fetchedVisits.length);
-    } catch (err) {
-      console.error('Failed to fetch client visits:', err);
-    } finally {
-      setVisitsLoading(false);
-    }
-  };
-
-  // Initial load: fetch profile and favourites once
-  useEffect(() => {
-    fetchProfile();
-    fetchFavourites();
-  }, [id]);
-
-  // Debounced visits fetch on date filter changes
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchVisits();
+      setVisitParams(params);
     }, 180);
     return () => clearTimeout(timer);
-  }, [id, startDate, endDate]);
+  }, [startDate, endDate]);
+
+  const visitsQuery = useQuery({
+    queryKey: [`/admin/clients/${id}/visits`, visitParams],
+    queryFn: () =>
+      api
+        .get(`/admin/clients/${id}/visits`, { params: visitParams })
+        .catch(() => api.get(`/admin/clients/${id}`, { params: visitParams }))
+        .then((res) => res.data),
+  });
+  const visits = visitsQuery.data?.visits || [
+    ...(visitsQuery.data?.upcomingVisits || []),
+    ...(visitsQuery.data?.pastVisits || []),
+  ];
+  const visitsTotalCount = visitsQuery.data?.totalVisits || visits.length;
+  const visitsLoading = visitsQuery.isLoading;
+
+  const clientStatusMutation = useMutation({
+    mutationFn: (status) => api.patch(`/admin/clients/${id}/status`, { status }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [`/admin/clients/${id}/profile`] }),
+        queryClient.invalidateQueries({ queryKey: ['/admin/clients'] }),
+      ]),
+  });
+  const visitStatusMutation = useMutation({
+    mutationFn: ({ visitId, payload }) => api.patch(`/admin/visits/${visitId}/status`, payload),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [`/admin/clients/${id}/profile`] }),
+        queryClient.invalidateQueries({ queryKey: [`/admin/clients/${id}/visits`] }),
+        queryClient.invalidateQueries({ queryKey: ['/admin/visits'] }),
+      ]),
+  });
 
   // Toggle user status (allow / terminate)
   const handleToggleClientStatus = async () => {
@@ -199,8 +189,7 @@ export default function ClientDetail() {
 
     try {
       const targetStatus = statusActionModal.targetStatus;
-      await api.patch(`/admin/clients/${id}/status`, { status: targetStatus });
-      setClient((prev) => (prev ? { ...prev, status: targetStatus } : prev));
+      await clientStatusMutation.mutateAsync(targetStatus);
       setStatusActionModal({ open: false, targetStatus: null, submitting: false });
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to update client status');
@@ -260,10 +249,8 @@ export default function ClientDetail() {
         cancellationReason: statusModal.cancellationReason,
       };
 
-      await api.patch(`/admin/visits/${statusModal.visit._id}/status`, payload);
+      await visitStatusMutation.mutateAsync({ visitId: statusModal.visit._id, payload });
       setStatusModal((prev) => ({ ...prev, open: false, submitting: false }));
-      fetchVisits();
-      fetchProfile();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to update visit status');
       setStatusModal((prev) => ({ ...prev, submitting: false }));

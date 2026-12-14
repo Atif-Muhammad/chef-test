@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
 import Card from '../../components/shared/Card';
@@ -12,14 +13,10 @@ import KebabMenu from '../../components/shared/KebabMenu';
 import { EditIcon, TrashIcon, WarningIcon, LayersIcon } from '../../components/shared/Icons';
 
 export default function ManageCategories() {
-  const [categories, setCategories] = useState([]);
   const [name, setName] = useState('');
   const [order, setOrder] = useState(0);
   const [editingId, setEditingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   // Responsive state: on small screens, category form opens inside a Dialog
   const [isMobile, setIsMobile] = useState(() => {
@@ -38,42 +35,35 @@ export default function ManageCategories() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
+  const queryClient = useQueryClient();
+  const categoriesQuery = useQuery({ queryKey: ['/admin/categories'] });
+  const categories = categoriesQuery.data?.categories || [];
+  const loading = categoriesQuery.isLoading;
+  const refreshCategories = () => queryClient.invalidateQueries({ queryKey: ['/admin/categories'] });
 
-  const fetchCategories = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/categories');
-      setCategories(res.data.categories || []);
-    } catch (err) {
-      console.error('Failed to fetch categories:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const saveMutation = useMutation({
+    mutationFn: ({ id, body }) => (id ? api.put(`/admin/categories/${id}`, body) : api.post('/admin/categories', body)),
+    onSuccess: refreshCategories,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/admin/categories/${id}`),
+    onSuccess: refreshCategories,
+  });
+  const submitting = saveMutation.isPending;
+  const deleting = deleteMutation.isPending;
 
   const handleSave = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
 
-    setSubmitting(true);
     try {
-      if (editingId) {
-        await api.put(`/admin/categories/${editingId}`, { name: name.trim(), order: parseInt(order, 10) || 0 });
-      } else {
-        await api.post('/admin/categories', { name: name.trim(), order: parseInt(order, 10) || 0 });
-      }
+      await saveMutation.mutateAsync({ id: editingId, body: { name: name.trim(), order: parseInt(order, 10) || 0 } });
       setName('');
       setOrder(0);
       setEditingId(null);
       setFormDialogOpen(false);
-      await fetchCategories();
     } catch (err) {
       alert(`Save error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -90,15 +80,11 @@ export default function ManageCategories() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    setDeleting(true);
     try {
-      await api.delete(`/admin/categories/${deleteTarget._id}`);
+      await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
-      await fetchCategories();
     } catch (err) {
       alert(`Delete error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setDeleting(false);
     }
   };
 

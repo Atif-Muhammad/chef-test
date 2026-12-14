@@ -1,5 +1,7 @@
 import React from 'react';
 import Button from '../../shared/Button';
+import CustomSelect from '../../shared/CustomSelect';
+import { UNITS } from '../../../pages/admin-pages/ManageIngredients';
 import { LockIcon, TrashIcon } from '../../shared/Icons';
 
 /**
@@ -204,24 +206,14 @@ export default function IngredientsEditor({
                     }}
                   />
 
-                  <input
-                    type="text"
-                    className="ingredients-input-unit"
+                  <CustomSelect
+                    size="sm"
                     placeholder="Unit"
                     value={ing.unit}
                     disabled={disabled}
-                    onChange={(e) => handleFieldChange(idx, 'unit', e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '5px 8px',
-                      borderRadius: '4px',
-                      border: '1px solid var(--color-border, #ece7de)',
-                      fontSize: '0.76rem',
-                      backgroundColor: 'var(--color-bg, #fbf9f5)',
-                      boxShadow: 'none',
-                      outline: 'none',
-                      height: '32px',
-                    }}
+                    onChange={(val) => handleFieldChange(idx, 'unit', val)}
+                    // Keep a legacy unit (e.g. from an older recipe or bulk import) selectable so it isn't silently dropped
+                    options={(UNITS.includes(ing.unit) || !ing.unit ? UNITS : [ing.unit, ...UNITS]).map((u) => ({ value: u, label: u }))}
                   />
 
                   <div style={{ display: 'flex', justifyContent: 'center' }}>

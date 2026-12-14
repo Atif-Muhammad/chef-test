@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../config/shared/api';
@@ -10,34 +11,26 @@ export default function Favourites() {
   const navigate = useNavigate();
   const { cart, addToCart } = useAuth();
   const [activeTab, setActiveTab] = useState('all');
-  const [favourites, setFavourites] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [dishToRemove, setDishToRemove] = useState(null);
 
-  useEffect(() => {
-    fetchFavs();
-  }, []);
+  const queryClient = useQueryClient();
+  const favouritesQuery = useQuery({ queryKey: ['/favourites'] });
+  const favourites = favouritesQuery.data?.favourites || [];
+  const loading = favouritesQuery.isLoading;
 
-  const fetchFavs = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/favourites');
-      setFavourites(res.data?.favourites || []);
-    } catch (err) {
-      console.error('Failed to load favourites', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const removeFav = async (id) => {
-    setFavourites((prev) => prev.filter((f) => f._id !== id));
-    try {
-      await api.delete(`/favourites/${id}`);
-    } catch (err) {
-      console.error('Failed to remove favourite', err);
-    }
-  };
+  // Optimistic removal: drop from cache first, then resync with the server
+  const removeMutation = useMutation({
+    mutationFn: (id) => api.delete(`/favourites/${id}`),
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: ['/favourites'] });
+      queryClient.setQueryData(['/favourites'], (old) =>
+        old ? { ...old, favourites: (old.favourites || []).filter((f) => f._id !== id) } : old
+      );
+    },
+    onError: (err) => console.error('Failed to remove favourite', err),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['/favourites'] }),
+  });
+  const removeFav = (id) => removeMutation.mutate(id);
 
   const getDishCategory = (f) => {
     const raw = (f.type || f.category || (f.categoryId && typeof f.categoryId === 'object' ? f.categoryId.slug || f.categoryId.name : f.categoryId) || 'main').toString().toLowerCase();

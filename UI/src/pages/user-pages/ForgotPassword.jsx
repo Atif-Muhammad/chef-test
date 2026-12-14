@@ -1,35 +1,68 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useMutation } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../../config/shared/api';
 import {
   MailIcon,
   ShieldIcon,
   UtensilsIcon,
 } from '../../components/shared/Icons';
+import VerificationCodeInput from '../../components/shared/VerificationCodeInput';
 
 export default function ForgotPassword() {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  // Steps: 'email' (send code to a registered address) -> 'code' (verify, then go to /reset-password)
+  const [step, setStep] = useState('email');
+  const [code, setCode] = useState('');
+  const forgotMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/forgot-password', body),
+  });
+  const verifyMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/verify-code', body),
+  });
+  const loading = forgotMutation.isPending || verifyMutation.isPending;
+
+  const sendCode = async () => {
+    const res = await forgotMutation.mutateAsync({ email: email.trim() });
+    setStatusMessage(res.data.message);
+  };
 
   const handleSubmit = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     setError('');
-    setStatusMessage('');
 
     if (!email.trim()) {
       return setError('Please enter your email address.');
     }
+    if (step === 'code' && !/^\d{4}$/.test(code)) {
+      return setError('Enter the 4-digit code from your email.');
+    }
 
-    setLoading(true);
     try {
-      const res = await api.post('/auth/forgot-password', { email: email.trim() });
-      setStatusMessage(res.data.message || 'If an account exists, a reset link has been dispatched to your email.');
+      if (step === 'email') {
+        setStatusMessage('');
+        await sendCode();
+        setCode('');
+        setStep('code');
+      } else {
+        await verifyMutation.mutateAsync({ email: email.trim(), code, purpose: 'reset' });
+        navigate('/reset-password', { state: { email: email.trim(), code } });
+      }
     } catch (err) {
       setError(err.message || 'Error requesting password reset. Please try again.');
-    } finally {
-      setLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setError('');
+    try {
+      await sendCode();
+      setCode('');
+    } catch (err) {
+      setError(err.message || 'Could not resend the code.');
     }
   };
 
@@ -218,7 +251,7 @@ export default function ForgotPassword() {
                 lineHeight: 1.45,
               }}
             >
-              Enter the email address associated with your account and we'll send you a link to reset your password.
+              Enter the email address associated with your account and we'll send you a 4-digit code to reset your password.
             </p>
           </div>
 
@@ -240,48 +273,27 @@ export default function ForgotPassword() {
             </div>
           )}
 
-          {/* Status / Success Banner */}
-          {statusMessage ? (
-            <div>
-              <div
-                style={{
-                  padding: '10px 12px',
-                  backgroundColor: '#ecfdf5',
-                  color: '#065f46',
-                  borderRadius: '8px',
-                  border: '1px solid #a7f3d0',
-                  fontSize: '0.78rem',
-                  marginBottom: '16px',
-                  lineHeight: 1.4,
-                }}
-              >
-                {statusMessage}
-              </div>
-
-              <Link
-                to="/login"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  width: '100%',
-                  padding: '9px',
-                  backgroundColor: '#ffffff',
-                  color: '#292524',
-                  border: '1px solid #78716c',
-                  borderRadius: '8px',
-                  fontSize: '0.8rem',
-                  fontWeight: 500,
-                  textDecoration: 'none',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <span>&larr; Back to Log In</span>
-              </Link>
+          {/* Status Banner */}
+          {statusMessage && !error && (
+            <div
+              style={{
+                padding: '10px 12px',
+                backgroundColor: '#ecfdf5',
+                color: '#065f46',
+                borderRadius: '8px',
+                border: '1px solid #a7f3d0',
+                fontSize: '0.78rem',
+                marginBottom: '16px',
+                lineHeight: 1.4,
+              }}
+            >
+              {statusMessage}
             </div>
-          ) : (
+          )}
+
             <form onSubmit={handleSubmit}>
+              {step === 'email' ? (
+              <>
               {/* Email Address */}
               <div style={{ marginBottom: '16px' }}>
                 <label
@@ -332,8 +344,28 @@ export default function ForgotPassword() {
                   />
                 </div>
               </div>
+              </>
+              ) : (
+                <>
+                  <div style={{ fontSize: '0.76rem', color: '#57534e', marginBottom: '10px' }}>
+                    Code sent to <strong style={{ color: '#292524' }}>{email.trim()}</strong>{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError('');
+                        setStatusMessage('');
+                        setStep('email');
+                      }}
+                      style={{ background: 'none', border: 'none', padding: 0, color: '#36441c', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 600 }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                  <VerificationCodeInput value={code} onChange={setCode} onResend={handleResend} />
+                </>
+              )}
 
-              {/* Send Reset Link Button */}
+              {/* Submit Button */}
               <button
                 type="submit"
                 disabled={loading}
@@ -361,7 +393,9 @@ export default function ForgotPassword() {
                   if (!loading) e.currentTarget.style.backgroundColor = '#36441c';
                 }}
               >
-                {loading ? 'Sending link...' : 'Send Reset Link →'}
+                {step === 'email'
+                  ? loading ? 'Sending code...' : 'Send Code →'
+                  : loading ? 'Verifying...' : 'Verify Code →'}
               </button>
 
               {/* Divider "OR" */}
@@ -411,7 +445,6 @@ export default function ForgotPassword() {
                 <span>&larr; Back to Log In</span>
               </Link>
             </form>
-          )}
 
           
         </div>

@@ -9,10 +9,11 @@ const settingsController = require('../../controllers/admin-controllers/settings
 const analyticsController = require('../../controllers/admin-controllers/analytics.controller');
 const uploadController = require('../../controllers/shared/upload.controller');
 const upload = require('../../middleware/upload.middleware');
-const { requireAdmin } = require('../../middleware/auth.middleware');
+const { authorize } = require('../../middleware/auth.middleware');
 
-// All admin routes require admin role
-router.use(requireAdmin);
+// RBAC: every admin endpoint is admin-only
+const admin = authorize('admin');
+
 
 const Dish = require('../../models/shared/Dish');
 
@@ -30,55 +31,56 @@ const loadDishForUpload = async (req, res, next) => {
 };
 
 // Dish management
-router.get('/dishes', dishAdminController.getAllDishesAdmin);
-router.post('/dishes', dishAdminController.createDish);
-router.get('/dishes/:id', dishAdminController.getDishByIdAdmin);
-router.put('/dishes/:id', dishAdminController.updateDish);
-router.delete('/dishes/:id', dishAdminController.deleteDish);
-router.post('/dishes/:id/photos', loadDishForUpload, upload.array('photos', 3), dishAdminController.updateDishPhotos);
-router.post('/dishes/:id/photo', loadDishForUpload, upload.array('photos', 3), dishAdminController.updateDishPhotos);
+router.get('/dishes', admin, dishAdminController.getAllDishesAdmin);
+router.post('/dishes/bulk-import', admin, dishAdminController.bulkImportDishes);
+router.post('/dishes', admin, dishAdminController.createDish);
+router.get('/dishes/:id', admin, dishAdminController.getDishByIdAdmin);
+router.put('/dishes/:id', admin, dishAdminController.updateDish);
+router.delete('/dishes/:id', admin, dishAdminController.deleteDish);
+router.post('/dishes/:id/photos', admin, loadDishForUpload, upload.array('photos', 3), dishAdminController.updateDishPhotos);
+router.post('/dishes/:id/photo', admin, loadDishForUpload, upload.array('photos', 3), dishAdminController.updateDishPhotos);
 
 // Category management
-router.get('/categories', dishAdminController.getCategories);
-router.post('/categories', dishAdminController.createCategory);
-router.put('/categories/:id', dishAdminController.updateCategory);
-router.delete('/categories/:id', dishAdminController.deleteCategory);
+router.get('/categories', admin, dishAdminController.getCategories);
+router.post('/categories', admin, dishAdminController.createCategory);
+router.put('/categories/:id', admin, dishAdminController.updateCategory);
+router.delete('/categories/:id', admin, dishAdminController.deleteCategory);
 
 // Master Ingredients management (PRD § 19, 28, 38)
-router.get('/ingredients', ingredientController.getIngredients);
-router.post('/ingredients', ingredientController.createIngredient);
-router.put('/ingredients/:id', ingredientController.updateIngredient);
-router.delete('/ingredients/:id', ingredientController.deleteIngredient);
+router.get('/ingredients', admin, ingredientController.getIngredients);
+router.post('/ingredients', admin, ingredientController.createIngredient);
+router.put('/ingredients/:id', admin, ingredientController.updateIngredient);
+router.delete('/ingredients/:id', admin, ingredientController.deleteIngredient);
 
 // Master Allergens management (PRD § 7, 28, 38)
-router.get('/allergens', allergenController.getAllergens);
-router.post('/allergens', allergenController.createAllergen);
-router.put('/allergens/:id', allergenController.updateAllergen);
-router.delete('/allergens/:id', allergenController.deleteAllergen);
+router.get('/allergens', admin, allergenController.getAllergens);
+router.post('/allergens', admin, allergenController.createAllergen);
+router.put('/allergens/:id', admin, allergenController.updateAllergen);
+router.delete('/allergens/:id', admin, allergenController.deleteAllergen);
 
 // Visits & Shopping list management
-router.get('/visits', clientController.getAllVisits);
-router.post('/visits/schedule', clientController.scheduleVisitForClient);
-router.patch('/visits/:id/status', clientController.updateVisitStatus);
-router.put('/visits/:id/adjust-recipes', clientController.adjustVisitRecipes);
-router.get('/visits/:id/shopping-list', shoppingListController.getVisitShoppingList);
-router.patch('/visits/:id/shopping-list', shoppingListController.updateVisitShoppingList);
-router.post('/visits/:id/shopping-list/regenerate', shoppingListController.regenerateVisitShoppingList);
-router.post('/visits/:id/shopping-list/copy', shoppingListController.copyShoppingListFromVisit);
-router.post('/visits/:id/shopping-list/share', clientController.shareShoppingListWithClient);
-router.post('/shopping-list/multi', shoppingListController.getCombinedMultiVisitShoppingList);
+router.get('/visits', admin, clientController.getAllVisits);
+router.post('/visits/schedule', admin, clientController.scheduleVisitForClient);
+router.patch('/visits/:id/status', admin, clientController.updateVisitStatus);
+router.put('/visits/:id/adjust-recipes', admin, clientController.adjustVisitRecipes);
+router.get('/visits/:id/shopping-list', admin, shoppingListController.getVisitShoppingList);
+router.patch('/visits/:id/shopping-list', admin, shoppingListController.updateVisitShoppingList);
+router.post('/visits/:id/shopping-list/regenerate', admin, shoppingListController.regenerateVisitShoppingList);
+router.post('/visits/:id/shopping-list/copy', admin, shoppingListController.copyShoppingListFromVisit);
+router.post('/visits/:id/shopping-list/share', admin, clientController.shareShoppingListWithClient);
+router.post('/shopping-list/multi', admin, shoppingListController.getCombinedMultiVisitShoppingList);
 
 // Client allergy profiles & client management (PRD § 32)
-router.get('/clients', clientController.getClientAllergyProfiles);
-router.get('/clients/:id/profile', clientController.getClientProfile);
-router.get('/clients/:id/favourites', clientController.getClientFavourites);
-router.get('/clients/:id/visits', clientController.getClientVisits);
-router.get('/clients/:id', clientController.getClientDetail);
-router.patch('/clients/:id/status', clientController.updateClientStatus);
+router.get('/clients', admin, clientController.getClientAllergyProfiles);
+router.get('/clients/:id/profile', admin, clientController.getClientProfile);
+router.get('/clients/:id/favourites', admin, clientController.getClientFavourites);
+router.get('/clients/:id/visits', admin, clientController.getClientVisits);
+router.get('/clients/:id', admin, clientController.getClientDetail);
+router.patch('/clients/:id/status', admin, clientController.updateClientStatus);
 
 // Standalone image upload helper
-router.post('/upload', upload.single('photo'), uploadController.uploadPhoto);
-router.post('/upload-multiple', upload.array('photos', 3), (req, res) => {
+router.post('/upload', admin, upload.single('photo'), uploadController.uploadPhoto);
+router.post('/upload-multiple', admin, upload.array('photos', 3), (req, res) => {
   if (!req.files || req.files.length === 0) {
     return res.status(400).json({ message: 'No files provided.' });
   }
@@ -90,16 +92,16 @@ router.post('/upload-multiple', upload.array('photos', 3), (req, res) => {
 });
 
 // Settings & Diagnostic tools (PRD § 26, 28 #10, 49)
-router.get('/settings', settingsController.getSettings);
-router.put('/settings/profile', settingsController.updateAdminProfile);
-router.post('/settings/test-email', settingsController.sendTestEmail);
+router.get('/settings', admin, settingsController.getSettings);
+router.put('/settings/profile', admin, settingsController.updateAdminProfile);
+router.post('/settings/test-email', admin, settingsController.sendTestEmail);
 
 // Analytics & Dashboard aggregations
-router.get('/analytics/stats', analyticsController.getStats);
-router.get('/analytics/trends', analyticsController.getTrends);
-router.get('/analytics/popular-dishes', analyticsController.getPopularDishes);
-router.get('/analytics/recent-submissions', analyticsController.getRecentSubmissions);
-router.get('/analytics/dietary-preferences', analyticsController.getDietaryPreferences);
-router.get('/analytics/dashboard', analyticsController.getDashboardAnalytics);
+router.get('/analytics/stats', admin, analyticsController.getStats);
+router.get('/analytics/trends', admin, analyticsController.getTrends);
+router.get('/analytics/popular-dishes', admin, analyticsController.getPopularDishes);
+router.get('/analytics/recent-submissions', admin, analyticsController.getRecentSubmissions);
+router.get('/analytics/dietary-preferences', admin, analyticsController.getDietaryPreferences);
+router.get('/analytics/dashboard', admin, analyticsController.getDashboardAnalytics);
 
 module.exports = router;

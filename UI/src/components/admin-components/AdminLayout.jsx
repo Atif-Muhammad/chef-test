@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import CulinaryWatermarks from '../shared/CulinaryWatermarks';
-import api from '../../config/shared/api';
+import { useQuery } from '@tanstack/react-query';
 
 export default function AdminLayout() {
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { data: notificationData } = useQuery({ queryKey: ['/notifications'], refetchInterval: 20000 });
+  const unreadCount = notificationData?.unreadCount || 0;
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -51,26 +52,6 @@ export default function AdminLayout() {
       document.body.style.overflow = '';
     };
   }, [isMobile, mobileOpen]);
-
-  useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 20000);
-    const handleUpdate = () => fetchNotifications();
-    window.addEventListener('notifications-updated', handleUpdate);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('notifications-updated', handleUpdate);
-    };
-  }, []);
-
-  const fetchNotifications = async () => {
-    try {
-      const res = await api.get('/notifications');
-      setUnreadCount(res.data?.unreadCount || 0);
-    } catch {
-      // Ignored
-    }
-  };
 
   const navLinks = [
     {

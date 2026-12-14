@@ -157,7 +157,7 @@ exports.getRecentSubmissions = async (req, res, next) => {
       .populate('userId', 'name email phone location')
       .populate('dishes.dishId', 'name course photoUrl')
       .sort({ createdAt: -1 })
-      .limit(parseInt(limit, 10) || 6);
+      .limit(Math.min(50, Math.max(1, parseInt(limit, 10) || 6)));
 
     return res.json({ recentVisits });
   } catch (err) {

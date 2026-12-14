@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -66,156 +67,146 @@ function renderTagsWithOverflow(tags, type = 'dietary', maxVisible = 4) {
 export default function DishDetail() {
   const { id } = useParams();
   const { user, cart, addToCart } = useAuth();
-  const [dish, setDish] = useState(null);
   const [similarDishes, setSimilarDishes] = useState([]);
-  const [isFav, setIsFav] = useState(false);
   const [isFavAnimating, setIsFavAnimating] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [favUpdating, setFavUpdating] = useState(false);
 
+  const queryClient = useQueryClient();
+  const dishQuery = useQuery({ queryKey: [`/dishes/${id}`] });
+  const dish = dishQuery.data?.dish || null;
+  const allDishesQuery = useQuery({ queryKey: ['/dishes'], enabled: !!dish });
+  const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
+  const isFav = (favouritesQuery.data?.favourites || []).some((f) => f._id === id);
+  const loading =
+    dishQuery.isLoading || (!!dish && allDishesQuery.isLoading) || (!!user && favouritesQuery.isLoading);
+
+  // Similar dishes: random 2 items of same category + tags (state so the shuffle stays stable across renders)
   useEffect(() => {
-    fetchDishAndFavStatus();
-  }, [id]);
-
-  const fetchDishAndFavStatus = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/dishes/${id}`);
-      if (res.data?.dish) {
-        const loadedDish = res.data.dish;
-        setDish(loadedDish);
-
-        // Fetch similar dishes dynamically: random 2 items of same category + tags
-        try {
-          const simRes = await api.get('/dishes');
-          const allDishes = simRes.data?.dishes || [];
-
-          const loadedCat =
-            loadedDish.categoryId?._id ||
-            loadedDish.categoryId?.slug ||
-            loadedDish.category ||
-            loadedDish.type;
-
-          const loadedDietary = Array.isArray(loadedDish.dietaryTags)
-            ? loadedDish.dietaryTags
-            : loadedDish.dietary
-            ? [loadedDish.dietary]
-            : [];
-
-          const loadedCuisines = Array.isArray(loadedDish.cuisineTags)
-            ? loadedDish.cuisineTags
-            : loadedDish.cuisine
-            ? [loadedDish.cuisine]
-            : [];
-
-          const loadedTagsLower = [...loadedDietary, ...loadedCuisines].map((t) =>
-            String(t).toLowerCase()
-          );
-
-          const candidates = allDishes.filter((d) => d._id !== loadedDish._id);
-
-          // Score candidate dishes by matching category and shared tags
-          const scored = candidates.map((d) => {
-            const dCat =
-              d.categoryId?._id ||
-              d.categoryId?.slug ||
-              d.category ||
-              d.type;
-            const sameCat =
-              loadedCat &&
-              dCat &&
-              (loadedCat === dCat ||
-                d.categoryId?.slug === loadedDish.categoryId?.slug ||
-                d.type === loadedDish.type);
-
-            const dDietary = Array.isArray(d.dietaryTags)
-              ? d.dietaryTags
-              : d.dietary
-              ? [d.dietary]
-              : [];
-            const dCuisines = Array.isArray(d.cuisineTags)
-              ? d.cuisineTags
-              : d.cuisine
-              ? [d.cuisine]
-              : [];
-            const dTagsLower = [...dDietary, ...dCuisines].map((t) =>
-              String(t).toLowerCase()
-            );
-
-            const sharedTagsCount = dTagsLower.filter((t) =>
-              loadedTagsLower.includes(t)
-            ).length;
-
-            return {
-              dish: d,
-              sameCat: Boolean(sameCat),
-              sharedTagsCount,
-            };
-          });
-
-          // Priority 1: same category AND shared tags > 0
-          let matches = scored.filter((s) => s.sameCat && s.sharedTagsCount > 0);
-
-          // Priority 2: same category only
-          if (matches.length < 2) {
-            matches = scored.filter((s) => s.sameCat);
-          }
-
-          // Priority 3: shared tags > 0
-          if (matches.length < 2) {
-            matches = scored.filter((s) => s.sharedTagsCount > 0);
-          }
-
-          // Priority 4: any other dishes if DB has very few
-          if (matches.length < 2) {
-            matches = scored;
-          }
-
-          // Pick random 2 items
-          const shuffled = [...matches].sort(() => 0.5 - Math.random());
-          const selectedDishes = shuffled.slice(0, 2).map((item) => item.dish);
-
-          const related = selectedDishes.map((d) => ({
-            id: d._id,
-            dishObj: d,
-            name: d.name,
-            categoryName: d.categoryId?.name || d.category || d.type || 'Seasonal',
-            dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : d.dietary ? [d.dietary] : [],
-            cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : d.cuisine ? [d.cuisine] : [],
-            spiceLevel: d.spiceLevel,
-            isTimeIntensive: d.isTimeIntensive,
-            img: d.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
-          }));
-
-          setSimilarDishes(related);
-        } catch {
-          setSimilarDishes([]);
-        }
-      } else {
-        setDish(null);
-      }
-    } catch {
-      setDish(null);
+    const loadedDish = dish;
+    const allDishes = allDishesQuery.data?.dishes;
+    if (!loadedDish || !allDishes) {
+      setSimilarDishes([]);
+      return;
     }
 
-    if (user) {
-      try {
-        const favRes = await api.get('/favourites');
-        const favList = favRes.data?.favourites || [];
-        const found = favList.some((f) => f._id === id);
-        setIsFav(found);
-      } catch {
-        // Ignored
-      }
+    const loadedCat =
+      loadedDish.categoryId?._id ||
+      loadedDish.categoryId?.slug ||
+      loadedDish.category ||
+      loadedDish.type;
+
+    const loadedDietary = Array.isArray(loadedDish.dietaryTags)
+      ? loadedDish.dietaryTags
+      : loadedDish.dietary
+      ? [loadedDish.dietary]
+      : [];
+
+    const loadedCuisines = Array.isArray(loadedDish.cuisineTags)
+      ? loadedDish.cuisineTags
+      : loadedDish.cuisine
+      ? [loadedDish.cuisine]
+      : [];
+
+    const loadedTagsLower = [...loadedDietary, ...loadedCuisines].map((t) =>
+      String(t).toLowerCase()
+    );
+
+    const candidates = allDishes.filter((d) => d._id !== loadedDish._id);
+
+    // Score candidate dishes by matching category and shared tags
+    const scored = candidates.map((d) => {
+      const dCat =
+        d.categoryId?._id ||
+        d.categoryId?.slug ||
+        d.category ||
+        d.type;
+      const sameCat =
+        loadedCat &&
+        dCat &&
+        (loadedCat === dCat ||
+          d.categoryId?.slug === loadedDish.categoryId?.slug ||
+          d.type === loadedDish.type);
+
+      const dDietary = Array.isArray(d.dietaryTags)
+        ? d.dietaryTags
+        : d.dietary
+        ? [d.dietary]
+        : [];
+      const dCuisines = Array.isArray(d.cuisineTags)
+        ? d.cuisineTags
+        : d.cuisine
+        ? [d.cuisine]
+        : [];
+      const dTagsLower = [...dDietary, ...dCuisines].map((t) =>
+        String(t).toLowerCase()
+      );
+
+      const sharedTagsCount = dTagsLower.filter((t) =>
+        loadedTagsLower.includes(t)
+      ).length;
+
+      return {
+        dish: d,
+        sameCat: Boolean(sameCat),
+        sharedTagsCount,
+      };
+    });
+
+    // Priority 1: same category AND shared tags > 0
+    let matches = scored.filter((s) => s.sameCat && s.sharedTagsCount > 0);
+
+    // Priority 2: same category only
+    if (matches.length < 2) {
+      matches = scored.filter((s) => s.sameCat);
     }
-    setLoading(false);
-  };
+
+    // Priority 3: shared tags > 0
+    if (matches.length < 2) {
+      matches = scored.filter((s) => s.sharedTagsCount > 0);
+    }
+
+    // Priority 4: any other dishes if DB has very few
+    if (matches.length < 2) {
+      matches = scored;
+    }
+
+    // Pick random 2 items
+    const shuffled = [...matches].sort(() => 0.5 - Math.random());
+    const selectedDishes = shuffled.slice(0, 2).map((item) => item.dish);
+
+    const related = selectedDishes.map((d) => ({
+      id: d._id,
+      dishObj: d,
+      name: d.name,
+      categoryName: d.categoryId?.name || d.category || d.type || 'Seasonal',
+      dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : d.dietary ? [d.dietary] : [],
+      cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : d.cuisine ? [d.cuisine] : [],
+      spiceLevel: d.spiceLevel,
+      isTimeIntensive: d.isTimeIntensive,
+      img: d.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+    }));
+
+    setSimilarDishes(related);
+  }, [dishQuery.data, allDishesQuery.data]);
+
+  // Optimistic favourite toggle: update cache first, resync (and roll back on error) via refetch
+  const toggleFavMutation = useMutation({
+    mutationFn: ({ dishId, nextFav }) => (nextFav ? api.post(`/favourites/${dishId}`) : api.delete(`/favourites/${dishId}`)),
+    onMutate: async ({ dishId, nextFav }) => {
+      await queryClient.cancelQueries({ queryKey: ['/favourites'] });
+      queryClient.setQueryData(['/favourites'], (old) => {
+        const list = old?.favourites || [];
+        return {
+          ...old,
+          favourites: nextFav ? [...list, dish || { _id: dishId }] : list.filter((d) => d._id !== dishId),
+        };
+      });
+    },
+    onError: (err) => console.error('Failed to sync favourite with server', err),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['/favourites'] }),
+  });
 
   const toggleFav = () => {
     const nextFav = !isFav;
-
-    // 1. Instant optimistic UI update (no waiting for network)
-    setIsFav(nextFav);
 
     // 2. Trigger heart pop & fill animation
     setIsFavAnimating(true);
@@ -225,17 +216,8 @@ export default function DishDetail() {
 
     if (!user) return;
 
-    // 3. Background asynchronous sync with backend (non-blocking)
-    const targetDishId = dish?._id || id;
-    const req = nextFav
-      ? api.post(`/favourites/${targetDishId}`)
-      : api.delete(`/favourites/${targetDishId}`);
-
-    req.catch((err) => {
-      console.error('Failed to sync favourite with server', err);
-      // Rollback state if server request fails
-      setIsFav(!nextFav);
-    });
+    // Background sync with backend (non-blocking, optimistic via cache)
+    toggleFavMutation.mutate({ dishId: dish?._id || id, nextFav });
   };
 
   // 1. Skeleton Loader

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useMutation } from '@tanstack/react-query';
+import { useLocation, Navigate, Link } from 'react-router-dom';
 import api from '../../config/shared/api';
 import Card from '../../components/shared/Card';
 import FormInput from '../../components/shared/FormInput';
@@ -7,15 +8,18 @@ import Button from '../../components/shared/Button';
 import { useAuth } from '../../context/AuthContext';
 
 export default function ResetPassword() {
-  const { token } = useParams();
-  const navigate = useNavigate();
+  // Email + verified code arrive from the Forgot Password page (router state, never the URL)
+  const { state } = useLocation();
   const { setUser } = useAuth();
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const resetMutation = useMutation({
+    mutationFn: (body) => api.post('/auth/reset-password', body),
+  });
+  const loading = resetMutation.isPending;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -24,14 +28,14 @@ export default function ResetPassword() {
     if (password !== confirmPassword) {
       return setError('Passwords do not match.');
     }
-    if (password.length < 6) {
-      return setError('Password must be at least 6 characters.');
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      return setError('Password must be at least 8 characters with a number and a letter.');
     }
 
-    setLoading(true);
     try {
-      const res = await api.post('/auth/reset-password', {
-        token,
+      const res = await resetMutation.mutateAsync({
+        email: state.email,
+        code: state.code,
         newPassword: password,
       });
 
@@ -40,11 +44,14 @@ export default function ResetPassword() {
       }
       setSuccess(true);
     } catch (err) {
-      setError(err.message || 'Password reset link is invalid or expired.');
-    } finally {
-      setLoading(false);
+      setError(err.message || 'Your reset code is invalid or expired.');
     }
   };
+
+  // Opened directly (no verified code): start the reset flow from the beginning
+  if (!state?.email || !state?.code) {
+    return <Navigate to="/forgot-password" replace />;
+  }
 
   return (
     <div style={{ display: 'flex', justifyContent: 'center', padding: '16px 12px' }}>
@@ -67,7 +74,12 @@ export default function ResetPassword() {
               marginBottom: 'var(--spacing-sm)',
             }}
           >
-            {error}
+            {error}{' '}
+            {/code/i.test(error) && (
+              <Link to="/forgot-password" style={{ color: 'inherit', fontWeight: 600 }}>
+                Request a new code
+              </Link>
+            )}
           </div>
         )}
 

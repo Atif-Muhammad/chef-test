@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import api from '../../config/shared/api';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -15,7 +17,6 @@ import {
   XCircle,
   Hash,
 } from 'lucide-react';
-import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
 import Loader from '../../components/shared/Loader';
 import { formatArrivalWindow } from '../../utils/formatters';
@@ -25,32 +26,24 @@ export default function VisitDetails() {
   const navigate = useNavigate();
   const { addToCart, updateCartDetails } = useAuth();
 
-  const [visit, setVisit] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [actionMessage, setActionMessage] = useState('');
 
-  useEffect(() => {
-    fetchVisit();
-  }, [id]);
-
-  const fetchVisit = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/visits/${id}`);
-      setVisit(res.data.visit);
-    } catch {
-      try {
-        const histRes = await api.get('/visits/history');
-        const found = histRes.data.visits?.find((v) => v._id === id);
-        setVisit(found || null);
-      } catch (err2) {
-        console.error('Error fetching box details', err2);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const queryClient = useQueryClient();
+  // Falls back to the history list entry if the detail endpoint fails
+  const visitQuery = useQuery({
+    queryKey: [`/visits/${id}`],
+    queryFn: () =>
+      api
+        .get(`/visits/${id}`)
+        .then((res) => res.data)
+        .catch(() =>
+          queryClient
+            .fetchQuery({ queryKey: ['/visits/history'] })
+            .then((data) => ({ visit: data?.visits?.find((v) => v._id === id) || null }))
+        ),
+  });
+  const visit = visitQuery.data?.visit || null;
+  const loading = visitQuery.isLoading;
 
   const useMenuAgain = () => {
     if (!visit || !visit.dishes) return;

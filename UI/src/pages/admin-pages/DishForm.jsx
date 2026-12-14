@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -18,11 +19,6 @@ export default function DishForm() {
   const isEdit = Boolean(id);
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [categories, setCategories] = useState([]);
-  const [masterAllergens, setMasterAllergens] = useState([]);
-  const [masterIngredients, setMasterIngredients] = useState([]);
-  const [loading, setLoading] = useState(isEdit);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -61,76 +57,104 @@ export default function DishForm() {
     { title: 'Master Recipe', subtitle: 'Confidential formula' },
   ];
 
+  const queryClient = useQueryClient();
+  const categoriesQuery = useQuery({ queryKey: ['/admin/categories'] });
+  const allergensQuery = useQuery({ queryKey: ['/admin/allergens'] });
+  const ingredientsQuery = useQuery({ queryKey: ['/admin/ingredients'] });
+  const categories = categoriesQuery.data?.categories || [];
+  const masterAllergens = allergensQuery.data?.allergens || [];
+  const masterIngredients = ingredientsQuery.data?.ingredients || [];
+
+  // No focus refetch here: a background refresh would overwrite the admin's unsaved edits
+  const dishQuery = useQuery({
+    queryKey: [`/admin/dishes/${id}`],
+    enabled: isEdit,
+    refetchOnWindowFocus: false,
+  });
+  const loading = isEdit && dishQuery.isLoading;
+
   useEffect(() => {
-    fetchInitialData();
-  }, [id]);
+    if (dishQuery.error) setError(dishQuery.error.message || 'Failed to load initial dish data.');
+  }, [dishQuery.error]);
 
-  const fetchInitialData = async () => {
-    try {
-      const [catRes, algRes, ingRes] = await Promise.all([
-        api.get('/admin/categories').catch(() => ({ data: { categories: [] } })),
-        api.get('/admin/allergens').catch(() => ({ data: { allergens: [] } })),
-        api.get('/admin/ingredients').catch(() => ({ data: { ingredients: [] } })),
-      ]);
-
-      const loadedCats = catRes.data.categories || [];
-      const loadedAllergens = algRes.data.allergens || [];
-      const loadedIngredients = ingRes.data.ingredients || [];
-
-      setCategories(loadedCats);
-      setMasterAllergens(loadedAllergens);
-      setMasterIngredients(loadedIngredients);
-
-      if (isEdit) {
-        const dishRes = await api.get(`/admin/dishes/${id}`);
-        const d = dishRes.data.dish;
-
-        setFormData({
-          name: d.name || '',
-          description: d.description || '',
-          categoryId: d.categoryId?._id || d.categoryId || '',
-          type: d.type || 'main',
-          isTimeIntensive: Boolean(d.isTimeIntensive),
-          isPublished: d.isPublished !== false,
-          isKidsMeal: Boolean(d.isKidsMeal || d.suitableForAges1to5),
-          suitableForAges1to5: Boolean(d.suitableForAges1to5 || d.isKidsMeal),
-          cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : [],
-          dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : [],
-          nutritionalHighlights: Array.isArray(d.nutritionalHighlights) ? d.nutritionalHighlights : [],
-          allergens: Array.isArray(d.allergens) ? d.allergens : [],
-          spiceLevel: d.spiceLevel || 'none',
-          baseServings: 2,
-          storageDuration: d.storageDuration || '',
-          storageInstructions: d.storageInstructions || '',
-          freezingSuitability: Boolean(d.freezingSuitability),
-          reheatingInstructions: d.reheatingInstructions || '',
-          cookingInstructions: d.cookingInstructions || '',
-          photoUrl: d.photoUrl || '',
-        });
-
-        // Initialize photos array (up to 3)
-        const initialPhotos = [];
-        if (Array.isArray(d.photos) && d.photos.length > 0) {
-          d.photos.forEach((p, idx) => {
-            if (p) initialPhotos.push({ id: `existing-${idx}-${p}`, url: p, file: null });
-          });
-        } else if (d.photoUrl) {
-          initialPhotos.push({ id: `existing-0-${d.photoUrl}`, url: d.photoUrl, file: null });
-        }
-        setPhotos(initialPhotos);
-
-        if (d.ingredients && d.ingredients.length > 0) {
-          setIngredients(d.ingredients);
-        }
-      } else if (loadedCats.length > 0) {
-        setFormData((prev) => ({ ...prev, categoryId: loadedCats[0]._id }));
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to load initial dish data.');
-    } finally {
-      setLoading(false);
+  // New dish: default to the first category once categories load
+  useEffect(() => {
+    if (!isEdit && categories.length > 0) {
+      setFormData((prev) => (prev.categoryId ? prev : { ...prev, categoryId: categories[0]._id }));
     }
-  };
+  }, [isEdit, categoriesQuery.data]);
+
+  // Edit: seed the form from the loaded dish
+  useEffect(() => {
+    const d = dishQuery.data?.dish;
+    if (!d) return;
+    setFormData({
+      name: d.name || '',
+      description: d.description || '',
+      categoryId: d.categoryId?._id || d.categoryId || '',
+      type: d.type || 'main',
+      isTimeIntensive: Boolean(d.isTimeIntensive),
+      isPublished: d.isPublished !== false,
+      isKidsMeal: Boolean(d.isKidsMeal || d.suitableForAges1to5),
+      suitableForAges1to5: Boolean(d.suitableForAges1to5 || d.isKidsMeal),
+      cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : [],
+      dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : [],
+      nutritionalHighlights: Array.isArray(d.nutritionalHighlights) ? d.nutritionalHighlights : [],
+      allergens: Array.isArray(d.allergens) ? d.allergens : [],
+      spiceLevel: d.spiceLevel || 'none',
+      baseServings: 2,
+      storageDuration: d.storageDuration || '',
+      storageInstructions: d.storageInstructions || '',
+      freezingSuitability: Boolean(d.freezingSuitability),
+      reheatingInstructions: d.reheatingInstructions || '',
+      cookingInstructions: d.cookingInstructions || '',
+      photoUrl: d.photoUrl || '',
+    });
+
+    // Initialize photos array (up to 3)
+    const initialPhotos = [];
+    if (Array.isArray(d.photos) && d.photos.length > 0) {
+      d.photos.forEach((p, idx) => {
+        if (p) initialPhotos.push({ id: `existing-${idx}-${p}`, url: p, file: null });
+      });
+    } else if (d.photoUrl) {
+      initialPhotos.push({ id: `existing-0-${d.photoUrl}`, url: d.photoUrl, file: null });
+    }
+    setPhotos(initialPhotos);
+
+    if (d.ingredients && d.ingredients.length > 0) {
+      setIngredients(d.ingredients);
+    }
+  }, [dishQuery.data]);
+
+  // Save dish, then sync photos to /uploads/[dish-name]/ (deletes removed files on disk)
+  const saveMutation = useMutation({
+    mutationFn: async ({ payload, keepPhotos, newFiles }) => {
+      let savedDishId = id;
+      if (isEdit) {
+        await api.put(`/admin/dishes/${id}`, payload);
+      } else {
+        const createRes = await api.post('/admin/dishes', payload);
+        savedDishId = createRes.data.dish._id;
+      }
+      if (savedDishId && (newFiles.length > 0 || isEdit)) {
+        const photoFormData = new FormData();
+        photoFormData.append('keepPhotos', JSON.stringify(keepPhotos));
+        newFiles.forEach((f) => {
+          photoFormData.append('photos', f);
+        });
+        await api.post(`/admin/dishes/${savedDishId}/photos`, photoFormData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+    },
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['/admin/dishes'] }),
+        queryClient.invalidateQueries({ queryKey: [`/admin/dishes/${id}`] }),
+      ]),
+  });
+  const submitting = saveMutation.isPending;
 
   const handleFieldChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -303,7 +327,6 @@ export default function DishForm() {
       return;
     }
 
-    setSubmitting(true);
     try {
       const payload = {
         name: formData.name.trim(),
@@ -334,36 +357,16 @@ export default function DishForm() {
           })),
       };
 
-      let savedDishId = id;
       const keepPhotos = photos.filter((p) => !p.file).map((p) => p.url);
       payload.photos = keepPhotos;
       payload.photoUrl = keepPhotos[0] || '';
-
-      if (isEdit) {
-        await api.put(`/admin/dishes/${id}`, payload);
-      } else {
-        const createRes = await api.post('/admin/dishes', payload);
-        savedDishId = createRes.data.dish._id;
-      }
-
-      // Sync photos directly to /uploads/[dish-name]/ and delete removed files from disk
       const newFiles = photos.filter((p) => p.file).map((p) => p.file);
-      if (savedDishId && (newFiles.length > 0 || isEdit)) {
-        const photoFormData = new FormData();
-        photoFormData.append('keepPhotos', JSON.stringify(keepPhotos));
-        newFiles.forEach((f) => {
-          photoFormData.append('photos', f);
-        });
-        await api.post(`/admin/dishes/${savedDishId}/photos`, photoFormData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-      }
+
+      await saveMutation.mutateAsync({ payload, keepPhotos, newFiles });
 
       navigate('/admin/dishes');
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Error saving dish.');
-    } finally {
-      setSubmitting(false);
     }
   };
 

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, SlidersHorizontal, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
 import Button from '../../components/shared/Button';
@@ -24,15 +25,11 @@ const CATEGORIES = [
   'Oils & Vinegars',
 ];
 
-const UNITS = ['g', 'kg', 'ml', 'l', 'pcs', 'tbsp', 'tsp', 'bunch'];
+export const UNITS = ['g', 'kg', 'ml', 'l', 'pcs', 'tbsp', 'tsp', 'bunch'];
 
 export default function ManageIngredients() {
-  const [ingredients, setIngredients] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Form Dialog state (Add / Edit)
@@ -47,21 +44,22 @@ export default function ManageIngredients() {
     aliases: '',
   });
 
-  useEffect(() => {
-    fetchIngredients();
-  }, []);
+  const queryClient = useQueryClient();
+  const ingredientsQuery = useQuery({ queryKey: ['/admin/ingredients'] });
+  const ingredients = ingredientsQuery.data?.ingredients || [];
+  const loading = ingredientsQuery.isLoading;
+  const refreshIngredients = () => queryClient.invalidateQueries({ queryKey: ['/admin/ingredients'] });
 
-  const fetchIngredients = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/ingredients');
-      setIngredients(res.data.ingredients || []);
-    } catch (err) {
-      console.error('Failed to fetch ingredients:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const saveMutation = useMutation({
+    mutationFn: ({ id, body }) => (id ? api.put(`/admin/ingredients/${id}`, body) : api.post('/admin/ingredients', body)),
+    onSuccess: refreshIngredients,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.delete(`/admin/ingredients/${id}`),
+    onSuccess: refreshIngredients,
+  });
+  const submitting = saveMutation.isPending;
+  const deleting = deleteMutation.isPending;
 
   const handleOpenAdd = () => {
     setEditingId(null);
@@ -101,33 +99,21 @@ export default function ManageIngredients() {
     if (e && e.preventDefault) e.preventDefault();
     if (!formData.name.trim()) return;
 
-    setSubmitting(true);
     try {
-      if (editingId) {
-        await api.put(`/admin/ingredients/${editingId}`, formData);
-      } else {
-        await api.post('/admin/ingredients', formData);
-      }
+      await saveMutation.mutateAsync({ id: editingId, body: formData });
       handleCloseForm();
-      await fetchIngredients();
     } catch (err) {
       alert(`Save error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    setDeleting(true);
     try {
-      await api.delete(`/admin/ingredients/${deleteTarget._id}`);
+      await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
-      await fetchIngredients();
     } catch (err) {
       alert(`Delete error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setDeleting(false);
     }
   };
 

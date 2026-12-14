@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Clock, Plus, SlidersHorizontal, Eye, Edit3 } from 'lucide-react';
-import api from '../../config/shared/api';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -23,36 +23,19 @@ import {
 
 export default function PrivateRecipes() {
   const navigate = useNavigate();
-  const [dishes, setDishes] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [loading, setLoading] = useState(true);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Detail Modal Dialog state
   const [viewDish, setViewDish] = useState(null);
   const [previewImage, setPreviewImage] = useState(null);
 
-  useEffect(() => {
-    fetchInitialData();
-  }, []);
-
-  const fetchInitialData = async () => {
-    setLoading(true);
-    try {
-      const [dishesRes, catsRes] = await Promise.all([
-        api.get('/admin/dishes'),
-        api.get('/admin/categories').catch(() => ({ data: { categories: [] } })),
-      ]);
-      setDishes(dishesRes.data.dishes || []);
-      setCategories(catsRes.data.categories || []);
-    } catch (err) {
-      console.error('Failed to fetch private recipes:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const dishesQuery = useQuery({ queryKey: ['/admin/dishes'] });
+  const categoriesQuery = useQuery({ queryKey: ['/admin/categories'] });
+  const dishes = dishesQuery.data?.dishes || [];
+  const categories = categoriesQuery.data?.categories || [];
+  const loading = dishesQuery.isLoading || categoriesQuery.isLoading;
 
   const filtered = dishes.filter((d) => {
     const matchesSearch =

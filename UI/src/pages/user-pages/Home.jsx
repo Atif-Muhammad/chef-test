@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import api from '../../config/shared/api';
 import {
   WarningIcon,
   HerbIcon,
@@ -15,9 +15,6 @@ import { HomeSkeleton } from '../../components/skeletons';
 
 export default function Home() {
   const { user } = useAuth();
-
-  const [upcomingVisit, setUpcomingVisit] = useState(null);
-  const [loading, setLoading] = useState(true);
 
   // Concierge onboarding banner dismissal state
   const [showOnboarding, setShowOnboarding] = useState(() => {
@@ -37,67 +34,43 @@ export default function Home() {
     }
   };
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
+  const historyQuery = useQuery({ queryKey: ['/visits/history'] });
 
-  const fetchDashboardData = async () => {
-    setLoading(true);
-    try {
-      // 1. Fetch visits history
-      try {
-        const visitRes = await api.get('/visits/history');
-        const list = visitRes.data?.visits || [];
+  const list = historyQuery.data?.visits || [];
 
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
 
-        // Parse date helper without timezone day-shift
-        const parseDateSafe = (dStr) => {
-          if (!dStr) return new Date();
-          if (typeof dStr === 'string' && dStr.includes('-')) {
-            const parts = dStr.split('T')[0].split('-').map(Number);
-            if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
-              return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
-            }
-          }
-          return new Date(dStr);
-        };
-
-        // Upcoming visits: today or future, not cancelled, not completed
-        const upcoming = list.filter((v) => {
-          if (v.status === 'cancelled' || v.status === 'completed') return false;
-          const vDate = parseDateSafe(v.visitDate);
-          return vDate >= todayStart;
-        });
-
-        // Past visits: earlier than today, or completed
-        // Sort upcoming ascending (nearest visit date first)
-        upcoming.sort((a, b) => parseDateSafe(a.visitDate) - parseDateSafe(b.visitDate));
-
-        // Nearest upcoming visit; fallback to any active pending/confirmed visit
-        let nextVisit = upcoming[0] || list.find((v) => v.status === 'pending' || v.status === 'confirmed' || v.status === 'ready') || null;
-
-        // Fetch full populated visit details for nextVisit to guarantee 100% complete data
-        if (nextVisit?._id) {
-          try {
-            const detailRes = await api.get(`/visits/${nextVisit._id}`);
-            if (detailRes.data?.visit) {
-              nextVisit = detailRes.data.visit;
-            }
-          } catch {
-            // Keep nextVisit from list
-          }
-        }
-
-        setUpcomingVisit(nextVisit);
-      } catch (e) {
-        console.error('Failed to load visit history', e);
+  // Parse date helper without timezone day-shift
+  const parseDateSafe = (dStr) => {
+    if (!dStr) return new Date();
+    if (typeof dStr === 'string' && dStr.includes('-')) {
+      const parts = dStr.split('T')[0].split('-').map(Number);
+      if (parts.length === 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) {
+        return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
       }
-    } finally {
-      setLoading(false);
     }
+    return new Date(dStr);
   };
+
+  // Upcoming visits: today or future, not cancelled, not completed
+  const upcoming = list.filter((v) => {
+    if (v.status === 'cancelled' || v.status === 'completed') return false;
+    const vDate = parseDateSafe(v.visitDate);
+    return vDate >= todayStart;
+  });
+
+  // Past visits: earlier than today, or completed
+  // Sort upcoming ascending (nearest visit date first)
+  upcoming.sort((a, b) => parseDateSafe(a.visitDate) - parseDateSafe(b.visitDate));
+
+  // Nearest upcoming visit; fallback to any active pending/confirmed visit
+  const nextVisit = upcoming[0] || list.find((v) => v.status === 'pending' || v.status === 'confirmed' || v.status === 'ready') || null;
+
+  // Full populated details for nextVisit to guarantee complete data; falls back to the list entry
+  const detailQuery = useQuery({ queryKey: [`/visits/${nextVisit?._id}`], enabled: !!nextVisit?._id });
+  const upcomingVisit = detailQuery.data?.visit || nextVisit;
+  const loading = historyQuery.isLoading || (!!nextVisit?._id && detailQuery.isLoading);
 
   // Format visit date helpers with timezone preservation & relative day
   const getVisitDateInfo = (dateString) => {

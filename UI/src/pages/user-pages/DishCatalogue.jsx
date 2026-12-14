@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Clock, SlidersHorizontal, X } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -69,15 +70,11 @@ export default function DishCatalogue() {
   const searchParam = searchParams.get('search');
 
   const { user, cart, addToCart } = useAuth();
-  const [dishes, setDishes] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState(categoryParam || 'all');
   const [search, setSearch] = useState(searchParam || '');
   const [sortBy, setSortBy] = useState('newest');
   const [viewMode, setViewMode] = useState('grid');
-  const [favourites, setFavourites] = useState(new Set());
   const [animatingFavId, setAnimatingFavId] = useState(null);
-  const [loading, setLoading] = useState(true);
 
   // Right-side Drawer state & filters
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -98,44 +95,36 @@ export default function DishCatalogue() {
     if (searchParam !== null && searchParam !== undefined) setSearch(searchParam);
   }, [searchParam]);
 
-  useEffect(() => {
-    fetchDishes();
-    if (user) fetchFavourites();
-  }, [activeCategory, search]);
+  const queryClient = useQueryClient();
+  const dishesQuery = useQuery({ queryKey: ['/dishes', { search: search.trim() }] });
+  const categoriesQuery = useQuery({ queryKey: ['/dishes/categories/all'] });
+  const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
+  const dishes = dishesQuery.data?.dishes || [];
+  const categories = categoriesQuery.data?.categories || [];
+  const favourites = new Set((favouritesQuery.data?.favourites || []).map((d) => d._id));
+  const loading = dishesQuery.isLoading || categoriesQuery.isLoading;
 
-  const fetchDishes = async () => {
-    setLoading(true);
-    try {
-      const [dishesRes, catsRes] = await Promise.all([
-        api.get('/dishes', { params: { search: search.trim() } }).catch(() => ({ data: { dishes: [] } })),
-        api.get('/dishes/categories/all').catch(() => ({ data: { categories: [] } })),
-      ]);
-
-      setDishes(dishesRes.data?.dishes || []);
-      setCategories(catsRes.data?.categories || []);
-    } catch {
-      setDishes([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchFavourites = async () => {
-    try {
-      const res = await api.get('/favourites');
-      const set = new Set(res.data.favourites.map((d) => d._id));
-      setFavourites(set);
-    } catch {
-      // Ignored
-    }
-  };
+  // Optimistic favourite toggle: update cache first, resync (and roll back on error) via refetch
+  const toggleFavMutation = useMutation({
+    mutationFn: ({ dishId, exists }) => (exists ? api.delete(`/favourites/${dishId}`) : api.post(`/favourites/${dishId}`)),
+    onMutate: async ({ dishId, exists }) => {
+      await queryClient.cancelQueries({ queryKey: ['/favourites'] });
+      queryClient.setQueryData(['/favourites'], (old) => {
+        const list = old?.favourites || [];
+        return {
+          ...old,
+          favourites: exists
+            ? list.filter((d) => d._id !== dishId)
+            : [...list, dishes.find((d) => d._id === dishId) || { _id: dishId }],
+        };
+      });
+    },
+    onError: (err) => console.error('Failed to sync favourite with server', err),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['/favourites'] }),
+  });
 
   const toggleFav = (dishId) => {
-    const next = new Set(favourites);
-    const exists = next.has(dishId);
-    if (exists) next.delete(dishId);
-    else next.add(dishId);
-    setFavourites(next);
+    const exists = favourites.has(dishId);
 
     // Instant spring pop & fill animation
     setAnimatingFavId(dishId);
@@ -143,22 +132,7 @@ export default function DishCatalogue() {
       setAnimatingFavId((prev) => (prev === dishId ? null : prev));
     }, 450);
 
-    if (user) {
-      const syncPromise = exists
-        ? api.delete(`/favourites/${dishId}`)
-        : api.post(`/favourites/${dishId}`);
-
-      syncPromise.catch((err) => {
-        console.error('Failed to sync favourite with server', err);
-        // Rollback state if server error occurs
-        setFavourites((prev) => {
-          const rollback = new Set(prev);
-          if (exists) rollback.add(dishId);
-          else rollback.delete(dishId);
-          return rollback;
-        });
-      });
-    }
+    if (user) toggleFavMutation.mutate({ dishId, exists });
   };
 
   const isSelectedInCart = (dishId) => cart?.dishes?.some((d) => d._id === dishId);

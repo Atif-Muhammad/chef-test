@@ -1,3 +1,5 @@
+const env = require('../config/env');
+
 function errorHandler(err, req, res, next) {
   console.error('[SERVER ERROR]:', err);
 
@@ -19,9 +21,11 @@ function errorHandler(err, req, res, next) {
     return res.status(400).json({ message: err.message });
   }
 
-  const statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+  const statusCode = err.status || err.statusCode || (res.statusCode && res.statusCode !== 200 ? res.statusCode : 500);
+  // Never echo internal error details (DB/driver messages, paths) to clients in production
+  const hideDetails = statusCode >= 500 && env.NODE_ENV === 'production';
   res.status(statusCode).json({
-    message: err.message || 'Internal Server Error',
+    message: hideDetails ? 'Internal Server Error' : err.message || 'Internal Server Error',
   });
 }
 

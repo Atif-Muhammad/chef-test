@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, Package, Plus, SlidersHorizontal, Eye, ClipboardList, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -35,8 +36,6 @@ export default function ClientSelections() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const visitIdParam = searchParams.get('visitId');
-  const [visits, setVisits] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -72,10 +71,6 @@ export default function ClientSelections() {
 
   // Create Appointment Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [clientsList, setClientsList] = useState([]);
-  const [loadingClients, setLoadingClients] = useState(false);
-  const [allDishes, setAllDishes] = useState([]);
-  const [loadingDishes, setLoadingDishes] = useState(false);
   const [createSuccessMsg, setCreateSuccessMsg] = useState('');
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
   const [clientSearchTerm, setClientSearchTerm] = useState('');
@@ -97,31 +92,43 @@ export default function ClientSelections() {
     dishCategory: 'all',
   });
 
-  // Fetch visits filtered directly from backend API
-  const fetchVisits = async () => {
-    setLoading(true);
-    try {
+  const queryClient = useQueryClient();
+
+  // Visits filtered directly by the backend API (debounced filter changes)
+  const [visitParams, setVisitParams] = useState(null);
+  useEffect(() => {
+    const timer = setTimeout(() => {
       const params = {};
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
       if (activeTab && activeTab !== 'all') params.status = activeTab;
       if (search && search.trim()) params.search = search.trim();
-
-      const res = await api.get('/admin/visits', { params });
-      setVisits(res.data.visits || []);
-    } catch (err) {
-      console.error('Failed to load visits', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchVisits();
+      setVisitParams(params);
     }, 200);
     return () => clearTimeout(timer);
   }, [startDate, endDate, activeTab, search]);
+
+  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null });
+  const visits = visitsQuery.data?.visits || [];
+  const loading = visitParams === null || visitsQuery.isLoading;
+
+  // Clients and dishes load lazily when the create modal first opens
+  const clientsQuery = useQuery({ queryKey: ['/admin/clients'], enabled: isCreateOpen });
+  const dishesQuery = useQuery({ queryKey: ['/admin/dishes'], enabled: isCreateOpen });
+  const clientsList = clientsQuery.data?.clients || [];
+  const allDishes = dishesQuery.data?.dishes || [];
+  const loadingClients = clientsQuery.isLoading;
+  const loadingDishes = dishesQuery.isLoading;
+
+  const refreshVisits = () => queryClient.invalidateQueries({ queryKey: ['/admin/visits'] });
+  const scheduleMutation = useMutation({
+    mutationFn: (payload) => api.post('/admin/visits/schedule', payload),
+    onSuccess: refreshVisits,
+  });
+  const visitStatusMutation = useMutation({
+    mutationFn: ({ visitId, payload }) => api.patch(`/admin/visits/${visitId}/status`, payload),
+    onSuccess: refreshVisits,
+  });
 
   // Deep-link auto dossier opener when visitIdParam is in URL
   useEffect(() => {
@@ -130,14 +137,14 @@ export default function ClientSelections() {
     if (found) {
       setDetailModalVisit(found);
     } else {
-      api.get('/admin/visits').then((res) => {
-        const direct = (res.data?.visits || []).find((v) => v._id === visitIdParam);
+      queryClient.fetchQuery({ queryKey: ['/admin/visits'] }).then((data) => {
+        const direct = (data?.visits || []).find((v) => v._id === visitIdParam);
         if (direct) {
           setDetailModalVisit(direct);
         }
       }).catch(() => {});
     }
-  }, [visitIdParam, visits]);
+  }, [visitIdParam, visitsQuery.data]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -177,30 +184,6 @@ export default function ClientSelections() {
     setClientDropdownOpen(false);
     setClientSearchTerm('');
     setIsCreateOpen(true);
-
-    if (clientsList.length === 0) {
-      setLoadingClients(true);
-      try {
-        const res = await api.get('/admin/clients');
-        setClientsList(res.data.clients || []);
-      } catch (err) {
-        console.error('Failed to load clients', err);
-      } finally {
-        setLoadingClients(false);
-      }
-    }
-
-    if (allDishes.length === 0) {
-      setLoadingDishes(true);
-      try {
-        const res = await api.get('/admin/dishes');
-        setAllDishes(res.data.dishes || []);
-      } catch (err) {
-        console.error('Failed to load dishes', err);
-      } finally {
-        setLoadingDishes(false);
-      }
-    }
   };
 
   const handleClientChange = (clientId) => {
@@ -339,14 +322,7 @@ export default function ClientSelections() {
         })),
       };
 
-      const res = await api.post('/admin/visits/schedule', payload);
-      const newVisit = res.data.visit;
-
-      if (newVisit) {
-        setVisits((prev) => [newVisit, ...prev]);
-      } else {
-        fetchVisits();
-      }
+      const res = await scheduleMutation.mutateAsync(payload);
 
       setIsCreateOpen(false);
       setCreateSuccessMsg(
@@ -412,12 +388,8 @@ export default function ClientSelections() {
         cancellationReason: statusModal.cancellationReason,
       };
 
-      const res = await api.patch(`/admin/visits/${statusModal.visit._id}/status`, payload);
+      const res = await visitStatusMutation.mutateAsync({ visitId: statusModal.visit._id, payload });
       const updated = res.data.visit;
-
-      setVisits((prev) =>
-        prev.map((v) => (v._id === statusModal.visit._id ? { ...v, ...updated } : v))
-      );
 
       if (detailModalVisit && detailModalVisit._id === statusModal.visit._id) {
         setDetailModalVisit((prev) => ({ ...prev, ...updated }));

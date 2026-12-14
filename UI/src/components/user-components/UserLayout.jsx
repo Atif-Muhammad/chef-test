@@ -3,11 +3,12 @@ import { NavLink, Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import SidebarCulinaryArt from '../shared/SidebarCulinaryArt';
 import CulinaryWatermarks from '../shared/CulinaryWatermarks';
-import api from '../../config/shared/api';
+import { useQuery } from '@tanstack/react-query';
 
 export default function UserLayout() {
   const { user, cart } = useAuth();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { data: notificationData } = useQuery({ queryKey: ['/notifications'], enabled: !!user, refetchInterval: 20000 });
+  const unreadCount = notificationData?.unreadCount || 0;
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -54,27 +55,6 @@ export default function UserLayout() {
       document.body.style.overflow = '';
     };
   }, [isMobile, mobileOpen]);
-
-  useEffect(() => {
-    if (!user) return;
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 20000);
-    const handleUpdate = () => fetchNotifications();
-    window.addEventListener('notifications-updated', handleUpdate);
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('notifications-updated', handleUpdate);
-    };
-  }, [user]);
-
-  const fetchNotifications = async () => {
-    try {
-      const res = await api.get('/notifications');
-      setUnreadCount(res.data?.unreadCount || 0);
-    } catch {
-      // Ignored
-    }
-  };
 
   const cartCount = cart?.dishes?.length || 0;
 

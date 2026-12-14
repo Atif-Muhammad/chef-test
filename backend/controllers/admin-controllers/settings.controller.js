@@ -27,7 +27,7 @@ exports.getSettings = async (req, res, next) => {
         isConfigured: isSmtpConfigured,
         provider: isSmtpConfigured ? 'Custom SMTP' : 'Development Mock Mailer',
         fromEmail: env.EMAIL_FROM,
-        smtpHost: env.SMTP_HOST || 'localhost',
+        smtpHost: env.SMTP_HOST,
         smtpPort: env.SMTP_PORT,
       },
       upcomingReminders: upcomingVisits,

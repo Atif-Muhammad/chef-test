@@ -5,7 +5,8 @@ const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db');
 const env = require('./config/env');
 const errorHandler = require('./middleware/errorHandler');
-const { setupReminderCron } = require('./utils/cron');
+const { securityHeaders, sanitizeInput, apiLimiter, authLimiter, requireStringCredentials } = require('./middleware/security.middleware');
+const { setupReminderCron, runVisitReminders } = require('./utils/cron');
 
 // Routes
 const authRoutes = require('./routes/shared/auth.routes');
@@ -17,28 +18,37 @@ const notificationRoutes = require('./routes/shared/notification.routes');
 
 const app = express();
 
+// Security baseline: hide stack fingerprint, trust the first proxy hop (Vercel / reverse proxy)
+// so req.ip is the real client IP for rate limiting, and send security headers on every response.
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(securityHeaders);
+
 // Connect Database initially (non-blocking for serverless warm-up)
 connectDB().catch((err) => {
   console.warn('Initial DB Connection Warning:', err.message);
 });
 
 // CORS configuration supporting credentials and dynamic origins
+const clientOrigin = new URL(env.CLIENT_URL).origin; // invalid CLIENT_URL fails at startup
 const corsOptions = {
   origin: (origin, callback) => {
     // Allow non-browser requests (Postman, curl, server-to-server)
     if (!origin) return callback(null, true);
-    // Allow localhost, local IP, any .vercel.app domain, or matching CLIENT_URL
-    const isAllowed =
-      origin.includes('localhost') ||
-      origin.includes('127.0.0.1') ||
-      origin.endsWith('.vercel.app') ||
-      (env.CLIENT_URL && origin.startsWith(env.CLIENT_URL.replace(/\/$/, '')));
-
-    if (isAllowed) {
-      return callback(null, true);
+    // Exact hostname / origin checks (substring checks let "localhost.evil.com" or "app.com.evil.com" through)
+    let hostname;
+    try {
+      hostname = new URL(origin).hostname;
+    } catch {
+      return callback(null, false);
     }
-    // Fallback: reflect the origin so browser credentialed CORS succeeds
-    return callback(null, true);
+    const isAllowed =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.endsWith('.vercel.app') ||
+      origin === clientOrigin;
+    // Unknown origins get no CORS headers, so browsers block the response
+    return callback(null, isAllowed);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
@@ -48,6 +58,13 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
+
+// Rate limits run before the DB middleware so request floods never reach MongoDB
+app.use('/api', apiLimiter);
+app.use(
+  ['/api/auth/login', '/api/auth/admin-login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-code'],
+  authLimiter
+);
 
 // Middleware to ensure DB connection is ready before handling requests (crucial in serverless)
 app.use(async (req, res, next) => {
@@ -60,9 +77,16 @@ app.use(async (req, res, next) => {
 });
 
 // Body parsers & cookies
+// The recipe-library import posts every dish (with method and ingredients) in one request: allow a larger body there only
+app.use('/api/admin/dishes/bulk-import', express.json({ limit: '5mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(sanitizeInput);
+app.use(
+  ['/api/auth/login', '/api/auth/admin-login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-code'],
+  requireStringCredentials
+);
 
 // Static file storage for dish images with explicit MIME types
 if (express.static.mime && express.static.mime.define) {
@@ -91,6 +115,18 @@ app.get('/api/allergens', async (req, res, next) => {
 });
 
 // Mount Routes
+// RBAC: scheduler endpoint (Vercel Cron). Idempotent; if CRON_SECRET is set on the host, Vercel sends it as a Bearer token and it is enforced.
+app.get('/api/cron/visit-reminders', async (req, res, next) => {
+  try {
+    if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+      return res.status(401).json({ message: 'Unauthorized.' });
+    }
+    return res.json(await runVisitReminders());
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.use('/api/auth', authRoutes);
 app.get('/api/categories', dishController.getCategories);
 app.use('/api/dishes', dishRoutes);
@@ -113,7 +149,7 @@ if (!process.env.VERCEL) {
 
 // Start HTTP server only in standalone / local development mode
 if (!process.env.VERCEL) {
-  const PORT = env.PORT || 5000;
+  const PORT = env.PORT;
   app.listen(PORT, () => {
     console.log(`PrivateChefMissy Server running on port ${PORT} in ${env.NODE_ENV} mode`);
   });

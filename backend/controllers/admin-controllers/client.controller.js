@@ -73,7 +73,7 @@ exports.getAllVisits = async (req, res, next) => {
 
     // Search query across client details, dish names, and reservation notes
     if (search && search.trim()) {
-      const q = search.trim();
+      const q = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // escape: user text is a literal, not a pattern (ReDoS)
       const regex = new RegExp(q, 'i');
 
       const [matchingUsers, matchingDishes] = await Promise.all([
@@ -226,12 +226,14 @@ exports.scheduleVisitForClient = async (req, res, next) => {
     // ii. If details are missing (e.g. no dishes selected yet), send an invitation email asking user to fill in with deep link.
     if (!hasDishes) {
       if (client.email) {
-        sendIncompleteAppointmentInvitation(client, visit, missingDetails).catch((err) =>
-          console.error('[EMAIL ERROR] Failed to send appointment invitation email:', err.message)
-        );
-        emailSent = true;
+        emailSent = await sendIncompleteAppointmentInvitation(client, visit, missingDetails)
+          .then(() => true)
+          .catch((err) => {
+            console.error('[EMAIL ERROR] Failed to send appointment invitation email:', err.message);
+            return false;
+          });
       }
-      createNotification(notiTemplates.clientPartialCreated({ client, visit })).catch((err) =>
+      await createNotification(notiTemplates.clientPartialCreated({ client, visit })).catch((err) =>
         console.error('[NOTIFICATION ERROR] Failed to create partial appointment notification:', err.message)
       );
     }
@@ -303,13 +305,13 @@ exports.shareShoppingListWithClient = async (req, res, next) => {
     await visit.save();
 
     if (visit.userId && visit.userId.email) {
-      sendShoppingListSharedEmail(visit.userId, visit, visit.shoppingList).catch((err) =>
+      await sendShoppingListSharedEmail(visit.userId, visit, visit.shoppingList).catch((err) =>
         console.error('[EMAIL ERROR] Failed to send shopping list email:', err.message)
       );
     }
 
     if (visit.userId) {
-      createNotification(notiTemplates.clientShoppingListShared({ client: visit.userId, visit })).catch((err) =>
+      await createNotification(notiTemplates.clientShoppingListShared({ client: visit.userId, visit })).catch((err) =>
         console.error('[NOTIFICATION ERROR] Failed to create shopping list notification:', err.message)
       );
     }
@@ -358,7 +360,7 @@ exports.updateVisitStatus = async (req, res, next) => {
 
     // Send automated email notification via Nodemailer asynchronously (for confirmation, ready & cancellation)
     if (visit.userId && visit.userId.email && (status === 'confirmed' || status === 'ready' || status === 'cancelled')) {
-      sendVisitStatusUpdateEmail(visit.userId, visit, status).catch((err) =>
+      await sendVisitStatusUpdateEmail(visit.userId, visit, status).catch((err) =>
         console.error('[EMAIL ERROR] Failed to send visit status email:', err.message)
       );
     }
@@ -366,19 +368,19 @@ exports.updateVisitStatus = async (req, res, next) => {
     // Send automated in-system notifications for status transitions
     if (visit.userId) {
       if (status === 'confirmed') {
-        createNotification(notiTemplates.clientOrderConfirmed({ client: visit.userId, visit })).catch((err) =>
+        await createNotification(notiTemplates.clientOrderConfirmed({ client: visit.userId, visit })).catch((err) =>
           console.error('[NOTIFICATION ERROR] Failed to send confirmed notification:', err.message)
         );
       } else if (status === 'ready') {
-        createNotification(notiTemplates.clientOrderReady({ client: visit.userId, visit })).catch((err) =>
+        await createNotification(notiTemplates.clientOrderReady({ client: visit.userId, visit })).catch((err) =>
           console.error('[NOTIFICATION ERROR] Failed to send ready notification:', err.message)
         );
       } else if (status === 'completed') {
-        createNotification(notiTemplates.clientOrderCompleted({ client: visit.userId, visit })).catch((err) =>
+        await createNotification(notiTemplates.clientOrderCompleted({ client: visit.userId, visit })).catch((err) =>
           console.error('[NOTIFICATION ERROR] Failed to send completed notification:', err.message)
         );
       } else if (status === 'cancelled') {
-        createNotification(notiTemplates.clientOrderCancelled({ client: visit.userId, visit })).catch((err) =>
+        await createNotification(notiTemplates.clientOrderCancelled({ client: visit.userId, visit })).catch((err) =>
           console.error('[NOTIFICATION ERROR] Failed to send cancelled notification:', err.message)
         );
       }

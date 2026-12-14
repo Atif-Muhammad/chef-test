@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Clock, Plus, Copy, RotateCw, Save, Printer, ArrowLeft } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -6,6 +7,8 @@ import Card from '../../components/shared/Card';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
+import CustomSelect from '../../components/shared/CustomSelect';
+import { UNITS } from './ManageIngredients';
 import { ShoppingListSkeleton } from '../../components/skeletons';
 import {
   PrinterIcon,
@@ -19,61 +22,62 @@ import { formatArrivalWindow, formatLocalDate } from '../../utils/formatters';
 
 export default function ShoppingList() {
   const { id } = useParams();
-  const [data, setData] = useState(null);
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [recalculating, setRecalculating] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
 
   // "Fill from Previous Shopping List" modal state
   const [copyModalOpen, setCopyModalOpen] = useState(false);
-  const [availableVisits, setAvailableVisits] = useState([]);
-  const [loadingVisits, setLoadingVisits] = useState(false);
-  const [copying, setCopying] = useState(false);
   const [copySearch, setCopySearch] = useState('');
 
+  const queryClient = useQueryClient();
+
+  // No focus refetch here: a background refresh would overwrite unsaved list edits
+  const listQuery = useQuery({
+    queryKey: [`/admin/visits/${id}/shopping-list`],
+    refetchOnWindowFocus: false,
+  });
+  const data = listQuery.data || null;
+  const loading = listQuery.isLoading;
+
   useEffect(() => {
-    fetchShoppingList();
-  }, [id]);
+    if (listQuery.data) setItems(listQuery.data.shoppingList || []);
+  }, [listQuery.data]);
 
-  const fetchShoppingList = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/admin/visits/${id}/shopping-list`);
-      setData(res.data);
-      setItems(res.data.shoppingList || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Visits with non-empty shopping lists (excluding this one) load when the copy modal opens
+  const visitsQuery = useQuery({ queryKey: ['/admin/visits'], enabled: copyModalOpen });
+  const availableVisits = (visitsQuery.data?.visits || []).filter(
+    (v) => v._id !== id && Array.isArray(v.shoppingList) && v.shoppingList.length > 0
+  );
+  const loadingVisits = visitsQuery.isLoading;
 
-  const handleOpenCopyModal = async () => {
+  const refreshLists = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: [`/admin/visits/${id}/shopping-list`] }),
+      queryClient.invalidateQueries({ queryKey: ['/admin/visits'] }),
+    ]);
+  const copyMutation = useMutation({
+    mutationFn: (sourceVisitId) => api.post(`/admin/visits/${id}/shopping-list/copy`, { sourceVisitId }),
+    onSuccess: refreshLists,
+  });
+  const saveMutation = useMutation({
+    mutationFn: (shoppingList) => api.patch(`/admin/visits/${id}/shopping-list`, { shoppingList }),
+    onSuccess: refreshLists,
+  });
+  const regenerateMutation = useMutation({
+    mutationFn: () => api.post(`/admin/visits/${id}/shopping-list/regenerate`),
+    onSuccess: refreshLists,
+  });
+  const copying = copyMutation.isPending;
+  const saving = saveMutation.isPending;
+  const recalculating = regenerateMutation.isPending;
+
+  const handleOpenCopyModal = () => {
     setCopyModalOpen(true);
-    setLoadingVisits(true);
-    try {
-      const res = await api.get('/admin/visits');
-      const all = res.data.visits || [];
-      // Filter visits that have non-empty shopping list and are not this visit
-      const withLists = all.filter(
-        (v) => v._id !== id && Array.isArray(v.shoppingList) && v.shoppingList.length > 0
-      );
-      setAvailableVisits(withLists);
-    } catch (err) {
-      console.error('Failed to load past visits for shopping list copying', err);
-    } finally {
-      setLoadingVisits(false);
-    }
   };
 
   const handleCopyFromVisit = async (sourceVisit) => {
-    setCopying(true);
     try {
-      const res = await api.post(`/admin/visits/${id}/shopping-list/copy`, {
-        sourceVisitId: sourceVisit._id,
-      });
+      const res = await copyMutation.mutateAsync(sourceVisit._id);
       setItems(res.data.shoppingList || []);
       setSaveMessage(
         `Filled ${res.data.shoppingList?.length || 0} items from previous visit on ${formatLocalDate(
@@ -83,8 +87,6 @@ export default function ShoppingList() {
       setCopyModalOpen(false);
     } catch (err) {
       alert(`Copy error: ${err.response?.data?.message || err.message}`);
-    } finally {
-      setCopying(false);
     }
   };
 
@@ -106,15 +108,12 @@ export default function ShoppingList() {
   };
 
   const handleSave = async () => {
-    setSaving(true);
     setSaveMessage('');
     try {
-      await api.patch(`/admin/visits/${id}/shopping-list`, { shoppingList: items });
+      await saveMutation.mutateAsync(items);
       setSaveMessage('Shopping list saved for this visit! Master recipes remain untouched.');
     } catch (err) {
       setSaveMessage(`Error: ${err.message}`);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -126,16 +125,13 @@ export default function ShoppingList() {
     ) {
       return;
     }
-    setRecalculating(true);
     setSaveMessage('');
     try {
-      const res = await api.post(`/admin/visits/${id}/shopping-list/regenerate`);
+      const res = await regenerateMutation.mutateAsync();
       setItems(res.data.shoppingList || []);
       setSaveMessage('Shopping list refreshed from current master recipes!');
     } catch (err) {
       setSaveMessage(`Error recalculating: ${err.message}`);
-    } finally {
-      setRecalculating(false);
     }
   };
 
@@ -497,21 +493,13 @@ export default function ShoppingList() {
                       boxSizing: 'border-box',
                     }}
                   />
-                  <input
-                    type="text"
+                  <CustomSelect
+                    size="sm"
                     placeholder="Unit"
                     value={item.unit}
-                    onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '5px 6px',
-                      borderRadius: '4px',
-                      border: '1px solid var(--color-border, #ece7de)',
-                      backgroundColor: 'var(--color-bg, #fbf9f5)',
-                      fontSize: '0.76rem',
-                      outline: 'none',
-                      boxSizing: 'border-box',
-                    }}
+                    onChange={(val) => handleItemChange(idx, 'unit', val)}
+                    // Keep a legacy unit (e.g. from a recipe) selectable so it isn't silently dropped
+                    options={(UNITS.includes(item.unit) || !item.unit ? UNITS : [item.unit, ...UNITS]).map((u) => ({ value: u, label: u }))}
                   />
                   <input
                     type="text"

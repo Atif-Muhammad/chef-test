@@ -1,23 +1,33 @@
 const nodemailer = require('nodemailer');
 const env = require('../../config/env');
 const emailTemplates = require('../../utils/emailTemplates');
+const Admin = require('../../models/admin-models/Admin');
+
+const smtpConfigured = Boolean(env.SMTP_USER && env.SMTP_PASS);
+if (!smtpConfigured) {
+  console.warn('[EMAIL] SMTP_USER/SMTP_PASS are empty: mock mode, emails are logged to the console instead of sent.');
+}
 
 let transporter = null;
 
 function getTransporter() {
   if (!transporter) {
-    if (env.SMTP_USER && env.SMTP_PASS) {
+    if (smtpConfigured) {
       transporter = nodemailer.createTransport({
         host: env.SMTP_HOST,
         port: env.SMTP_PORT,
-        secure: env.SMTP_PORT === 465,
+        secure: env.SMTP_PORT === 465, // 465 = implicit TLS; 587/25 upgrade with STARTTLS
         auth: {
           user: env.SMTP_USER,
           pass: env.SMTP_PASS,
         },
+        // Fail fast instead of hanging a request when the SMTP server is unreachable
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 20000,
       });
     } else {
-      // Development fallback mock transporter
+      // Development mock transporter
       transporter = {
         sendMail: async (mailOptions) => {
           console.log('[MOCK EMAIL SENT]', {
@@ -33,76 +43,42 @@ function getTransporter() {
   return transporter;
 }
 
-async function sendSubmissionConfirmation(user, visit, dishes) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.orderSubmission({ user, visit, dishes });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
+// Every email goes through here. Callers must `await` it: on serverless hosts (Vercel) work left
+// running after the response is sent may be frozen, so un-awaited emails can silently never leave.
+function send(to, { subject, text }) {
+  return getTransporter().sendMail({ from: env.EMAIL_FROM, to, subject, text });
 }
 
-async function sendVisitReminder(user, visit) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.visitReminder({ user, visit });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
+const sendVerificationCodeEmail = (email, name, code, purpose) =>
+  send(email, emailTemplates.verificationCode({ name, code, purpose }));
+
+const sendSubmissionConfirmation = (user, visit, dishes) =>
+  send(user.email, emailTemplates.orderSubmission({ user, visit, dishes }));
+
+// Alerts every admin account about a newly submitted menu
+async function sendAdminNewOrderAlert(client, visit, dishes) {
+  const admins = await Admin.find().select('email');
+  const recipients = admins.map((a) => a.email).filter(Boolean);
+  if (recipients.length === 0) return null;
+  return send(recipients.join(', '), emailTemplates.adminNewOrderAlert({ client, visit, dishes }));
 }
 
-async function sendPasswordResetEmail(user, resetToken) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.passwordReset({ user, resetToken });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
-}
+const sendVisitReminder = (user, visit) => send(user.email, emailTemplates.visitReminder({ user, visit }));
 
-async function sendVisitStatusUpdateEmail(user, visit, updateType) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.visitStatusUpdate({ user, visit, updateType });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
-}
+const sendVisitStatusUpdateEmail = (user, visit, updateType) =>
+  send(user.email, emailTemplates.visitStatusUpdate({ user, visit, updateType }));
 
-async function sendShoppingListSharedEmail(user, visit, shoppingList) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.shoppingListShared({ user, visit, shoppingList });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
-}
+const sendShoppingListSharedEmail = (user, visit, shoppingList) =>
+  send(user.email, emailTemplates.shoppingListShared({ user, visit, shoppingList }));
 
-async function sendIncompleteAppointmentInvitation(user, visit, missingItems = []) {
-  const t = getTransporter();
-  const { subject, text } = emailTemplates.incompleteAppointment({ user, visit, missingItems });
-  return t.sendMail({
-    from: env.EMAIL_FROM,
-    to: user.email,
-    subject,
-    text,
-  });
-}
+const sendIncompleteAppointmentInvitation = (user, visit, missingItems = []) =>
+  send(user.email, emailTemplates.incompleteAppointment({ user, visit, missingItems }));
 
 module.exports = {
+  sendVerificationCodeEmail,
   sendSubmissionConfirmation,
+  sendAdminNewOrderAlert,
   sendVisitReminder,
-  sendPasswordResetEmail,
   sendVisitStatusUpdateEmail,
   sendShoppingListSharedEmail,
   sendIncompleteAppointmentInvitation,

@@ -209,95 +209,16 @@ async function requireAuth(req, res, next) {
 }
 
 /**
- * Requires admin role.
+ * RBAC guard: requires an authenticated account whose role is in `roles`.
+ * Client status ('active' only) is already enforced by requireAuth, which loads the account fresh from the DB per request.
+ * Usage: router.get('/path', authorize('admin'), handler)
  */
-function requireAdmin(req, res, next) {
-  requireAuth(req, res, () => {
-    if (req.user && req.user.role === 'admin') {
-      return next();
-    }
-    return res.status(403).json({ message: 'Access denied: Admin credentials required.' });
-  });
-}
-
-/**
- * Requires client role and strictly active status.
- */
-function requireClient(req, res, next) {
-  requireAuth(req, res, async () => {
-    if (!req.user || req.user.role !== 'client') {
-      return res.status(403).json({ message: 'Access denied: Client credentials required.' });
-    }
-
-    if (req.user.status === 'terminated' || req.user.status !== 'active') {
-      clearAuthCookie(res);
-      return res.status(403).json({
-        message: 'Access denied: Your account has been terminated by administrator.',
-        terminated: true,
-        status: 'terminated',
-      });
-    }
-
-    // Direct live DB check for instantaneous real-time termination enforcement
-    try {
-      const liveClient = await User.findById(req.user.id || req.user._id).select('status');
-      if (!liveClient || liveClient.status === 'terminated' || liveClient.status !== 'active') {
-        clearAuthCookie(res);
-        return res.status(403).json({
-          message: 'Access denied: Your account has been terminated by administrator.',
-          terminated: true,
-          status: 'terminated',
-        });
-      }
-      req.user.status = liveClient.status;
-      return next();
-    } catch (err) {
-      return next(err);
-    }
-  });
-}
-
-/**
- * checkClientActive:
- * Middleware specifically checking if the client is active or terminated before processing request.
- */
-async function checkClientActive(req, res, next) {
-  if (!req.user) {
-    return requireAuth(req, res, async () => {
-      if (!req.user) return;
-      return verifyClientStatus(req, res, next);
+function authorize(...roles) {
+  return (req, res, next) =>
+    requireAuth(req, res, () => {
+      if (req.user && roles.includes(req.user.role)) return next();
+      return res.status(403).json({ message: `Access denied: ${roles.join(' or ')} role required.` });
     });
-  }
-  return verifyClientStatus(req, res, next);
-}
-
-async function verifyClientStatus(req, res, next) {
-  if (req.user && req.user.role === 'client') {
-    if (req.user.status === 'terminated' || req.user.status !== 'active') {
-      clearAuthCookie(res);
-      return res.status(403).json({
-        message: 'Access denied: Your account has been terminated by administrator.',
-        terminated: true,
-        status: 'terminated',
-      });
-    }
-
-    try {
-      const liveClient = await User.findById(req.user.id || req.user._id).select('status');
-      if (!liveClient || liveClient.status === 'terminated' || liveClient.status !== 'active') {
-        clearAuthCookie(res);
-        return res.status(403).json({
-          message: 'Access denied: Your account has been terminated by administrator.',
-          terminated: true,
-          status: 'terminated',
-        });
-      }
-      req.user.status = liveClient.status;
-    } catch (err) {
-      return next(err);
-    }
-  }
-  return next();
 }
 
 /**
@@ -377,10 +298,7 @@ module.exports = {
   extractTokens,
   optionalAuth,
   requireAuth,
-  requireAdmin,
-  requireClient,
-  checkClientActive,
-  requireActiveClient: checkClientActive,
+  authorize,
   setAuthCookie,
   setAuthCookies,
   clearAuthCookie,

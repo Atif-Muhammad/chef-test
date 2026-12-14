@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Clock, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -13,8 +14,11 @@ import { CheckCircleIcon } from '../../components/shared/Icons';
 export default function Settings() {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery({ queryKey: ['/admin/settings'] });
+  const data = settingsQuery.data;
+  const loading = settingsQuery.isLoading;
+  const fetchSettings = () => settingsQuery.refetch();
 
   const handleLogout = async () => {
     await logout();
@@ -27,38 +31,34 @@ export default function Settings() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
-  const [savingProfile, setSavingProfile] = useState(false);
 
   // Test Email state
   const [testEmail, setTestEmail] = useState('');
   const [emailMsg, setEmailMsg] = useState('');
-  const [sendingTest, setSendingTest] = useState(false);
 
+  // Seed form fields whenever fresh settings arrive (structural sharing keeps the same ref when unchanged)
   useEffect(() => {
-    fetchSettings();
-  }, []);
+    if (!data) return;
+    setName(data.admin?.name || '');
+    setEmail(data.admin?.email || '');
+    setTestEmail(data.admin?.email || '');
+  }, [data]);
 
-  const fetchSettings = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/settings');
-      setData(res.data);
-      setName(res.data.admin?.name || '');
-      setEmail(res.data.admin?.email || '');
-      setTestEmail(res.data.admin?.email || '');
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const profileMutation = useMutation({
+    mutationFn: (body) => api.put('/admin/settings/profile', body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/admin/settings'] }),
+  });
+  const testEmailMutation = useMutation({
+    mutationFn: (body) => api.post('/admin/settings/test-email', body),
+  });
+  const savingProfile = profileMutation.isPending;
+  const sendingTest = testEmailMutation.isPending;
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
-    setSavingProfile(true);
     setProfileMsg('');
     try {
-      const res = await api.put('/admin/settings/profile', {
+      const res = await profileMutation.mutateAsync({
         name,
         email,
         currentPassword: currentPassword || undefined,
@@ -69,22 +69,17 @@ export default function Settings() {
       setNewPassword('');
     } catch (err) {
       setProfileMsg(`Error: ${err.message}`);
-    } finally {
-      setSavingProfile(false);
     }
   };
 
   const handleSendTestEmail = async (e) => {
     e.preventDefault();
-    setSendingTest(true);
     setEmailMsg('');
     try {
-      const res = await api.post('/admin/settings/test-email', { targetEmail: testEmail });
+      const res = await testEmailMutation.mutateAsync({ targetEmail: testEmail });
       setEmailMsg(res.data.message);
     } catch (err) {
       setEmailMsg(`Error: ${err.message}`);
-    } finally {
-      setSendingTest(false);
     }
   };
 

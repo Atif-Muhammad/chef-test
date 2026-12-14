@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -80,16 +81,10 @@ export default function Profile() {
   };
 
   // Master Allergens from Admin Catalog
-  const [masterAllergens, setMasterAllergens] = useState([]);
-  const [loadingAllergens, setLoadingAllergens] = useState(false);
 
   // Profile Stats & Favorites Preview
-  const [totalVisits, setTotalVisits] = useState(0);
-  const [favourites, setFavourites] = useState([]);
-  const [loadingStats, setLoadingStats] = useState(true);
 
   // UI state for photo upload & notifications
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [avatarImgError, setAvatarImgError] = useState(false);
   const [savedMessage, setSavedMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -97,7 +92,6 @@ export default function Profile() {
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState('personal'); // 'personal' | 'dietary' | 'allergies' | 'notes'
-  const [savingProfile, setSavingProfile] = useState(false);
   const [modalError, setModalError] = useState('');
 
   // Editable form state inside modal
@@ -118,66 +112,32 @@ export default function Profile() {
   const [editSelectedAllergens, setEditSelectedAllergens] = useState([]);
   const [editOtherAllergies, setEditOtherAllergies] = useState('');
 
-  // Fetch Master Allergens from backend admin collection
-  useEffect(() => {
-    let mounted = true;
-    const fetchAllergens = async () => {
-      setLoadingAllergens(true);
-      try {
-        const res = await api.get('/allergens');
-        if (mounted && res.data?.allergens && res.data.allergens.length > 0) {
-          setMasterAllergens(res.data.allergens.map((a) => (typeof a === 'string' ? a : a.name)));
-        } else if (mounted) {
-          setMasterAllergens(DEFAULT_FALLBACK_ALLERGENS);
-        }
-      } catch (err) {
-        if (mounted) {
-          setMasterAllergens(DEFAULT_FALLBACK_ALLERGENS);
-        }
-      } finally {
-        if (mounted) setLoadingAllergens(false);
-      }
-    };
+  // Master Allergens from backend admin collection (fallback list when empty or failed)
+  const allergensQuery = useQuery({ queryKey: ['/allergens'] });
+  const loadedAllergens = (allergensQuery.data?.allergens || []).map((a) => (typeof a === 'string' ? a : a.name));
+  const masterAllergens = loadedAllergens.length > 0 ? loadedAllergens : DEFAULT_FALLBACK_ALLERGENS;
+  const loadingAllergens = allergensQuery.isLoading;
 
-    fetchAllergens();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // Visits count & Favourites preview
+  const historyQuery = useQuery({ queryKey: ['/visits/history'] });
+  const favouritesQuery = useQuery({ queryKey: ['/favourites'] });
+  const totalVisits = (historyQuery.data?.visits || []).length;
+  const favourites = favouritesQuery.data?.favourites || [];
+  const loadingStats = historyQuery.isLoading || favouritesQuery.isLoading;
 
-  // Fetch Visits count & Favourites preview
-  useEffect(() => {
-    let mounted = true;
-    const fetchStats = async () => {
-      setLoadingStats(true);
-      try {
-        const [visitsRes, favsRes] = await Promise.allSettled([
-          api.get('/visits/history'),
-          api.get('/favourites'),
-        ]);
-
-        if (mounted) {
-          if (visitsRes.status === 'fulfilled') {
-            const list = visitsRes.value.data?.visits || [];
-            setTotalVisits(list.length);
-          }
-          if (favsRes.status === 'fulfilled') {
-            const favList = favsRes.value.data?.favourites || [];
-            setFavourites(favList);
-          }
-        }
-      } catch {
-        // Quiet fallback
-      } finally {
-        if (mounted) setLoadingStats(false);
-      }
-    };
-
-    fetchStats();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const photoMutation = useMutation({
+    mutationFn: (formData) =>
+      api.post('/profile/photo', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      }),
+  });
+  const profileMutation = useMutation({
+    mutationFn: (payload) => api.put('/profile', payload),
+  });
+  const uploadingPhoto = photoMutation.isPending;
+  const savingProfile = profileMutation.isPending;
 
   // Sync / populate edit modal fields whenever modal opens or user updates
   const syncEditFields = (targetTab = 'personal') => {
@@ -271,7 +231,6 @@ export default function Profile() {
       return;
     }
 
-    setUploadingPhoto(true);
     setErrorMessage('');
     setSavedMessage('');
 
@@ -279,11 +238,7 @@ export default function Profile() {
       const data = new FormData();
       data.append('photo', file);
 
-      const res = await api.post('/profile/photo', data, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
+      const res = await photoMutation.mutateAsync(data);
 
       const updatedUser = res.data?.user || { ...user, photoUrl: res.data?.photoUrl };
       setUser(updatedUser);
@@ -293,7 +248,6 @@ export default function Profile() {
     } catch (err) {
       setErrorMessage(err.response?.data?.message || 'Failed to upload profile photo.');
     } finally {
-      setUploadingPhoto(false);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -322,7 +276,6 @@ export default function Profile() {
       return;
     }
 
-    setSavingProfile(true);
     setModalError('');
 
     try {
@@ -363,7 +316,7 @@ export default function Profile() {
         allergies: combinedAllergies,
       };
 
-      const res = await api.put('/profile', payload);
+      const res = await profileMutation.mutateAsync(payload);
 
       if (res.data?.user) {
         setUser(res.data.user);
@@ -376,8 +329,6 @@ export default function Profile() {
       setTimeout(() => setSavedMessage(''), 4000);
     } catch (err) {
       setModalError(err.response?.data?.message || 'Error updating profile. Please try again.');
-    } finally {
-      setSavingProfile(false);
     }
   };
 

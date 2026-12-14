@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import {
@@ -42,7 +43,6 @@ export default function SelectionCart() {
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [datePastError, setDatePastError] = useState('');
-  const [loading, setLoading] = useState(false);
   const [confirmedVisit, setConfirmedVisit] = useState(null);
 
   // Appointment states
@@ -50,9 +50,19 @@ export default function SelectionCart() {
   const [isPartialVisit, setIsPartialVisit] = useState(false);
   const [checkingDate, setCheckingDate] = useState(false);
 
-  const [dishes, setDishes] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [fetchingDishes, setFetchingDishes] = useState(true);
+  const queryClient = useQueryClient();
+  const dishesQuery = useQuery({ queryKey: ['/dishes'] });
+  const categoriesQuery = useQuery({ queryKey: ['/dishes/categories/all'] });
+  const dishes = dishesQuery.data?.dishes || [];
+  const categories = categoriesQuery.data?.categories || [];
+  const fetchingDishes = dishesQuery.isLoading || categoriesQuery.isLoading;
+
+  // Submitting a menu changes visit data everywhere (history, details, by-date lookups)
+  const submitMutation = useMutation({
+    mutationFn: (payload) => api.post('/visits', payload),
+    onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/visits') }),
+  });
+  const loading = submitMutation.isPending;
 
   // Dish details dialog modal state
   const [viewingDish, setViewingDish] = useState(null);
@@ -95,16 +105,16 @@ export default function SelectionCart() {
       let v = null;
       let partialFlag = false;
 
-      // 1. Primary lookup by date
-      const res = await api.get(`/visits/by-date?date=${targetDate}`);
-      if (res.data?.visit) {
-        v = res.data.visit;
-        partialFlag = res.data.isPartial;
+      // 1. Primary lookup by date (imperative fetchQuery: prefills the cart once per date pick, no background refetch)
+      const byDate = await queryClient.fetchQuery({ queryKey: ['/visits/by-date', { date: targetDate }] });
+      if (byDate?.visit) {
+        v = byDate.visit;
+        partialFlag = byDate.isPartial;
       } else if (fallbackVisitId) {
         // Fallback lookup by visitId if deep link provided
-        const idRes = await api.get(`/visits/${fallbackVisitId}`);
-        if (idRes.data?.visit) {
-          v = idRes.data.visit;
+        const byId = await queryClient.fetchQuery({ queryKey: [`/visits/${fallbackVisitId}`] });
+        if (byId?.visit) {
+          v = byId.visit;
           const hasDishes = Array.isArray(v.dishes) && v.dishes.length > 0;
           const hasWindow = Boolean(
             v.arrivalWindow &&
@@ -191,40 +201,6 @@ export default function SelectionCart() {
       fetchVisitForDate(initialDate, visitIdParam);
     }
   }, [user, authLoading, dateParam, visitIdParam]);
-
-  useEffect(() => {
-    let mounted = true;
-    const fetchCatalogue = async () => {
-      try {
-        setFetchingDishes(true);
-        const [dishesRes, catRes] = await Promise.allSettled([
-          api.get('/dishes'),
-          api.get('/dishes/categories/all'),
-        ]);
-
-        if (mounted) {
-          if (dishesRes.status === 'fulfilled') {
-            setDishes(dishesRes.value.data?.dishes || []);
-          } else {
-            setDishes([]);
-          }
-
-          if (catRes.status === 'fulfilled' && catRes.value.data?.categories?.length > 0) {
-            setCategories(catRes.value.data.categories);
-          }
-        }
-      } catch (err) {
-        if (mounted) setDishes([]);
-      } finally {
-        if (mounted) setFetchingDishes(false);
-      }
-    };
-
-    fetchCatalogue();
-    return () => {
-      mounted = false;
-    };
-  }, []);
 
   const totalDishes = cart.dishes.length;
   const mainsCount = cart.dishes.filter((d) => (d.type || '').toLowerCase() === 'main').length;
@@ -326,7 +302,6 @@ export default function SelectionCart() {
       return;
     }
 
-    setLoading(true);
     setError('');
     try {
       const formattedWindow = cart.arrivalWindow || visitPreference || 'Morning';
@@ -342,14 +317,12 @@ export default function SelectionCart() {
         notes: cart.notes || '',
         dishes: cart.dishes.map((d) => ({ dishId: d._id, course: d.type || 'main' })),
       };
-      const res = await api.post('/visits', payload);
+      const res = await submitMutation.mutateAsync(payload);
       setConfirmedVisit(res.data.visit || { visitDate: cart.visitDate, arrivalWindow: formattedWindow, guests: cart.guests || 2 });
       clearCart();
       setActiveStep(4);
     } catch (err) {
       setError(err.response?.data?.message || err.message || 'Failed to submit your menu plan.');
-    } finally {
-      setLoading(false);
     }
   };
 

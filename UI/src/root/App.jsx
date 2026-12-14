@@ -21,6 +21,8 @@ import Profile from '../pages/user-pages/Profile';
 import UserNotifications from '../pages/user-pages/Notifications';
 import Login from '../pages/user-pages/Login';
 import Register from '../pages/user-pages/Register';
+import PrivacyPolicy from '../pages/user-pages/PrivacyPolicy';
+import TermsAndConditions from '../pages/user-pages/TermsAndConditions';
 import ForgotPassword from '../pages/user-pages/ForgotPassword';
 import ResetPassword from '../pages/user-pages/ResetPassword';
 
@@ -79,7 +81,9 @@ export default function App() {
         <Route path="/user/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/user/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password/:token" element={<ResetPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+        <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/user" element={<Navigate to="/home" replace />} />
 

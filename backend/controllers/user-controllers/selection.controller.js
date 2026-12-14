@@ -2,7 +2,7 @@ const Visit = require('../../models/user-models/Visit');
 const Dish = require('../../models/shared/Dish');
 const User = require('../../models/user-models/User');
 const { generateShoppingListForVisit } = require('../../services/shared/shoppingList.service');
-const { sendSubmissionConfirmation } = require('../../services/shared/email.service');
+const { sendSubmissionConfirmation, sendAdminNewOrderAlert } = require('../../services/shared/email.service');
 const { checkAllergyConflicts } = require('../../services/shared/allergyFlag.service');
 const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
 
@@ -167,23 +167,28 @@ exports.createVisitSelection = async (req, res, next) => {
     const user = await User.findById(req.user.id);
     const allergyWarnings = checkAllergyConflicts(dbDishes, user ? user.allergies : []);
 
-    // Send confirmation email asynchronously via Nodemailer
+    // Emails + notifications are awaited (in parallel) so they finish before the response on serverless hosts;
+    // each failure is only logged and never fails the submission.
     if (user) {
       const emailDishes = dishes.map((d) => ({
         name: dishMap.get(d.dishId.toString()).name,
         course: dishMap.get(d.dishId.toString()).type || 'main',
       }));
-      sendSubmissionConfirmation(user, visit, emailDishes).catch((err) =>
-        console.error('Failed to send confirmation email:', err.message)
-      );
-
-      // In-system notifications: Admin alert (deep-linked) and client confirmation
-      createNotification(notiTemplates.adminNewOrder({ client: user, visit, dishes })).catch((err) =>
-        console.error('Failed to create admin order notification:', err.message)
-      );
-      createNotification(notiTemplates.clientOrderSubmitted({ client: user, visit })).catch((err) =>
-        console.error('Failed to create client order notification:', err.message)
-      );
+      await Promise.all([
+        sendSubmissionConfirmation(user, visit, emailDishes).catch((err) =>
+          console.error('[EMAIL ERROR] Failed to send confirmation email:', err.message)
+        ),
+        sendAdminNewOrderAlert(user, visit, emailDishes).catch((err) =>
+          console.error('[EMAIL ERROR] Failed to send admin new order email:', err.message)
+        ),
+        // In-system notifications: Admin alert (deep-linked) and client confirmation
+        createNotification(notiTemplates.adminNewOrder({ client: user, visit, dishes })).catch((err) =>
+          console.error('Failed to create admin order notification:', err.message)
+        ),
+        createNotification(notiTemplates.clientOrderSubmitted({ client: user, visit })).catch((err) =>
+          console.error('Failed to create client order notification:', err.message)
+        ),
+      ]);
     }
 
     return res.status(201).json({
@@ -199,7 +204,7 @@ exports.getVisitHistory = async (req, res, next) => {
   try {
     const isPaginated = req.query.page !== undefined || req.query.limit !== undefined;
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.max(1, parseInt(req.query.limit, 10) || 10);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const skip = (page - 1) * limit;
 
     const query = { userId: req.user.id };

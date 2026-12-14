@@ -2,8 +2,11 @@ const express = require('express');
 const router = express.Router();
 const userAuthController = require('../../controllers/user-controllers/auth.controller');
 const adminAuthController = require('../../controllers/admin-controllers/auth.controller');
-const { requireAuth, optionalAuth } = require('../../middleware/auth.middleware');
+const { optionalAuth } = require('../../middleware/auth.middleware');
 
+// RBAC: public auth endpoints (session resolved inside controllers / optionalAuth)
+router.post('/register/send-code', userAuthController.sendSignupCode);
+router.post('/verify-code', userAuthController.verifyCode);
 router.post('/register', userAuthController.register);
 router.post('/login', userAuthController.login);
 router.post('/admin-login', adminAuthController.adminLogin);

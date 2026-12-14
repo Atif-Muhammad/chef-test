@@ -70,7 +70,9 @@ api.interceptors.response.use(
       error.response?.data?.errors?.join(', ') ||
       error.message ||
       'An unexpected error occurred';
-    return Promise.reject(new Error(message));
+    const normalizedError = new Error(message);
+    normalizedError.status = error.response?.status; // lets React Query skip retries on 4xx
+    return Promise.reject(normalizedError);
   }
 );
 

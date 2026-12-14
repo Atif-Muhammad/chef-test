@@ -1,4 +1,3 @@
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
@@ -12,27 +11,85 @@ const {
   setAuthCookies,
   clearAuthCookie,
 } = require('../../middleware/auth.middleware');
-const { sendPasswordResetEmail } = require('../../services/shared/email.service');
+const { sendVerificationCodeEmail } = require('../../services/shared/email.service');
+const { issueCode, checkCode, discardCode } = require('../../services/shared/verificationCode.service');
+
+const normalizeEmail = (email) => String(email || '').toLowerCase().trim();
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Same rule the sign-up form shows: at least 8 characters with a letter and a number
+const isStrongPassword = (pw) => typeof pw === 'string' && pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+const PASSWORD_RULE = 'Password must be at least 8 characters with a number and a letter.';
+
+// Issues a code and emails it; if the email can't be sent the code is discarded so the user can retry at once
+async function emailCode(email, name, purpose) {
+  const code = await issueCode(email, purpose);
+  try {
+    await sendVerificationCodeEmail(email, name, code, purpose);
+  } catch (err) {
+    console.error(`[EMAIL ERROR] Failed to send ${purpose} code:`, err.message);
+    await discardCode(email, purpose);
+    throw Object.assign(new Error('We could not send the email right now. Please try again in a moment.'), { status: 502 });
+  }
+}
+
+// Step 1 of sign-up: email a 4-digit code to the address the user entered
+exports.sendSignupCode = async (req, res, next) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const name = String(req.body.name || '').trim();
+    if (!name || !EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ message: 'Please enter your full name and a valid email address.' });
+    }
+    if (await User.exists({ email })) {
+      return res.status(409).json({ message: 'An account with this email already exists. Please log in instead.' });
+    }
+    await emailCode(email, name, 'signup');
+    return res.json({ message: `We sent a 4-digit code to ${email}.` });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Checks a code without using it up (sign-up step 2 / reset step 2); the final step re-checks and consumes it
+exports.verifyCode = async (req, res, next) => {
+  try {
+    const { code, purpose } = req.body;
+    if (!['signup', 'reset'].includes(purpose)) {
+      return res.status(400).json({ message: 'Invalid verification request.' });
+    }
+    await checkCode(normalizeEmail(req.body.email), purpose, code);
+    return res.json({ message: 'Code verified.' });
+  } catch (err) {
+    next(err);
+  }
+};
 
 exports.register = async (req, res, next) => {
   try {
-    const { name, email, password, allergies } = req.body;
+    const { name, password, allergies, code } = req.body;
+    const email = normalizeEmail(req.body.email);
 
     if (!name || !email || !password) {
       return res.status(400).json({ message: 'Name, email, and password are required.' });
     }
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ message: PASSWORD_RULE });
+    }
 
-    const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
+    const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(409).json({ message: 'An account with this email already exists.' });
     }
+
+    // Email ownership proof: the code sent in step 1 (used up here)
+    await checkCode(email, 'signup', code, { consume: true });
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
     const user = await User.create({
       name: name.trim(),
-      email: email.toLowerCase().trim(),
+      email,
       passwordHash,
       allergies: Array.isArray(allergies) ? allergies : [],
       role_client: true,
@@ -106,25 +163,18 @@ exports.login = async (req, res, next) => {
 
 exports.forgotPassword = async (req, res, next) => {
   try {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ message: 'Email address is required.' });
+    const email = normalizeEmail(req.body.email);
+    if (!EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ message: 'Please enter a valid email address.' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    const user = await User.findOne({ email });
     if (!user) {
-      // Return success to avoid email enumeration
-      return res.json({ message: 'If an account exists, a password reset link has been dispatched.' });
+      return res.status(404).json({ message: 'No account is registered with this email address.' });
     }
 
-    const resetToken = crypto.randomBytes(32).toString('hex');
-    user.resetPasswordToken = resetToken;
-    user.resetPasswordExpires = new Date(Date.now() + 3600000); // 1 hour validity
-    await user.save();
-
-    await sendPasswordResetEmail(user, resetToken);
-
-    return res.json({ message: 'If an account exists, a password reset link has been dispatched.' });
+    await emailCode(email, user.name, 'reset');
+    return res.json({ message: `We sent a 4-digit code to ${email}.` });
   } catch (err) {
     next(err);
   }
@@ -132,24 +182,24 @@ exports.forgotPassword = async (req, res, next) => {
 
 exports.resetPassword = async (req, res, next) => {
   try {
-    const { token, newPassword } = req.body;
-    if (!token || !newPassword) {
-      return res.status(400).json({ message: 'Token and new password are required.' });
+    const { code, newPassword } = req.body;
+    const email = normalizeEmail(req.body.email);
+    if (!email || !newPassword) {
+      return res.status(400).json({ message: 'Email, code and new password are required.' });
+    }
+    if (!isStrongPassword(newPassword)) {
+      return res.status(400).json({ message: PASSWORD_RULE });
     }
 
-    const user = await User.findOne({
-      resetPasswordToken: token,
-      resetPasswordExpires: { $gt: new Date() },
-    });
-
+    const user = await User.findOne({ email });
     if (!user) {
-      return res.status(400).json({ message: 'Password reset link is invalid or has expired.' });
+      return res.status(404).json({ message: 'No account is registered with this email address.' });
     }
+
+    await checkCode(email, 'reset', code, { consume: true });
 
     const salt = await bcrypt.genSalt(10);
     user.passwordHash = await bcrypt.hash(newPassword, salt);
-    user.resetPasswordToken = null;
-    user.resetPasswordExpires = null;
     await user.save();
 
     const accessToken = signAccessToken(user, 'client');

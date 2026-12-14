@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
@@ -122,103 +123,36 @@ export default function History() {
   const [searchParams] = useSearchParams();
   const targetVisitId = searchParams.get('visitId');
   const scrollRef = useRef(null);
-  const detailsCache = useRef({});
 
-  // Carousel Cards State (10 at a time)
-  const [cards, setCards] = useState([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [loadingCards, setLoadingCards] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  // Selected Box Details State
-  const [selectedVisitId, setSelectedVisitId] = useState(targetVisitId || null);
-  const [selectedVisit, setSelectedVisit] = useState(null);
-  const [detailsLoading, setDetailsLoading] = useState(false);
-
-  // Initial fetch: first 10 cards
-  useEffect(() => {
-    fetchInitialCards();
-  }, []);
-
-  const fetchInitialCards = async () => {
-    setLoadingCards(true);
-    try {
-      const res = await api.get('/visits/history', { params: { page: 1, limit: 10 } });
-      const list = res.data?.visits || [];
-      setCards(list);
-      setHasMore(Boolean(res.data?.hasMore));
-      setPage(1);
-
-      if (targetVisitId) {
-        setSelectedVisitId(targetVisitId);
-      } else if (list.length > 0) {
-        setSelectedVisitId(list[0]._id);
-      }
-    } catch (err) {
-      console.error('Failed to fetch initial box history', err);
-    } finally {
-      setLoadingCards(false);
-    }
-  };
-
-  // Fetch next batch of 10 cards when approaching the 9th card / track end
-  const fetchMoreCards = async () => {
+  // Carousel cards, 10 at a time
+  const cardsQuery = useInfiniteQuery({
+    queryKey: ['/visits/history', { limit: 10 }, 'infinite'],
+    queryFn: ({ pageParam, signal }) =>
+      api.get('/visits/history', { params: { page: pageParam, limit: 10 }, signal }).then((res) => res.data),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) => (lastPage?.hasMore ? allPages.length + 1 : undefined),
+  });
+  const cards = Array.from(
+    new Map((cardsQuery.data?.pages || []).flatMap((p) => p?.visits || []).map((c) => [c._id, c])).values()
+  );
+  const hasMore = cardsQuery.hasNextPage;
+  const loadingCards = cardsQuery.isLoading;
+  const loadingMore = cardsQuery.isFetchingNextPage;
+  const fetchMoreCards = () => {
     if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    const nextPage = page + 1;
-    try {
-      const res = await api.get('/visits/history', { params: { page: nextPage, limit: 10 } });
-      const newItems = res.data?.visits || [];
-      if (newItems.length > 0) {
-        setCards((prev) => {
-          const existingIds = new Set(prev.map((c) => c._id));
-          const filtered = newItems.filter((c) => !existingIds.has(c._id));
-          return [...prev, ...filtered];
-        });
-        setPage(nextPage);
-      }
-      setHasMore(Boolean(res.data?.hasMore));
-    } catch (err) {
-      console.error('Failed to fetch more boxes', err);
-    } finally {
-      setLoadingMore(false);
-    }
+    cardsQuery.fetchNextPage();
   };
 
-  // Fetch full details only for the checked/selected top card
+  // Selected box: deep-linked visitId, else the first card once loaded
+  const [selectedVisitId, setSelectedVisitId] = useState(targetVisitId || null);
   useEffect(() => {
-    if (!selectedVisitId) {
-      setSelectedVisit(null);
-      return;
-    }
+    if (!selectedVisitId && cards.length > 0) setSelectedVisitId(cards[0]._id);
+  }, [cardsQuery.data]);
 
-    // Check in-memory cache first for instant response
-    if (detailsCache.current[selectedVisitId]) {
-      setSelectedVisit(detailsCache.current[selectedVisitId]);
-      setDetailsLoading(false);
-      return;
-    }
-
-    // Fetch details on-demand with skeleton loader
-    fetchBoxDetails(selectedVisitId);
-  }, [selectedVisitId]);
-
-  const fetchBoxDetails = async (visitId) => {
-    setDetailsLoading(true);
-    try {
-      const res = await api.get(`/visits/${visitId}`);
-      const data = res.data?.visit;
-      if (data) {
-        detailsCache.current[visitId] = data;
-        setSelectedVisit(data);
-      }
-    } catch (err) {
-      console.error('Failed to fetch box details', err);
-    } finally {
-      setDetailsLoading(false);
-    }
-  };
+  // Full details only for the selected card (query cache makes revisits instant)
+  const detailsQuery = useQuery({ queryKey: [`/visits/${selectedVisitId}`], enabled: !!selectedVisitId });
+  const selectedVisit = detailsQuery.data?.visit || null;
+  const detailsLoading = detailsQuery.isLoading;
 
   // Horizontal scroll handler: triggers fetchMore when 9th card is reached
   const handleTrackScroll = (e) => {
