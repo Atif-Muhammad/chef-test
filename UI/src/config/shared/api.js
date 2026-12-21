@@ -1,8 +1,9 @@
 import axios from 'axios';
 
 const api = axios.create({
-  // baseURL: '/api',
-  baseURL: 'https://chef-test-f3n4.vercel.app/api',
+  // Always same-origin: Vite proxies /api in dev, vercel.json rewrites it to the backend in production.
+  // Calling the backend's own domain here makes the login cookies cross-site, and browsers drop them.
+  baseURL: '/api',
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',

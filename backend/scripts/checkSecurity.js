@@ -3,12 +3,13 @@
 const assert = require('assert');
 const express = require('express');
 const cookieParser = require('cookie-parser');
-const { securityHeaders, sanitizeInput, rateLimit } = require('../middleware/security.middleware');
+const { securityHeaders, sanitizeInput, rateLimit, authLimiter } = require('../middleware/security.middleware');
 const { signAccessToken } = require('../middleware/auth.middleware');
 
 const app = express();
 app.set('trust proxy', 1);
 app.use(securityHeaders);
+app.post('/login', authLimiter, (req, res) => res.json({}));
 app.use(rateLimit({ windowMs: 60000, max: 3 }));
 app.use(express.json());
 app.use(cookieParser());
@@ -45,6 +46,16 @@ const server = app.listen(0, async () => {
     const auth = { Authorization: `Bearer ${token}` };
     for (let i = 0; i < 3; i++) assert.strictEqual((await post({}, auth)).status, 200);
     assert.strictEqual((await post({}, auth)).status, 429);
+
+    // Behind the Vercel rewrite: visitors have separate login limits, and faking the IP header still hits the cap
+    process.env.VERCEL = '1';
+    const login = async (ip) => (await fetch(`${base}/login`, { method: 'POST', headers: { 'x-vercel-forwarded-for': ip } })).status;
+    for (let i = 0; i < 20; i++) assert.strictEqual(await login('1.1.1.1'), 200);
+    assert.strictEqual(await login('1.1.1.1'), 429);
+    assert.strictEqual(await login('2.2.2.2'), 200);
+    let last;
+    for (let i = 0; i < 300; i++) last = await login(`fake-${i}`);
+    assert.strictEqual(last, 429);
 
     console.log('All security checks passed');
     process.exitCode = 0;

@@ -38,6 +38,16 @@ function sanitizeInput(req, res, next) {
 }
 
 /**
+ * Real visitor IP. In production the frontend's Vercel rewrite forwards API calls, so req.ip can be
+ * Vercel's own address, shared by every visitor; Vercel passes the visitor in x-vercel-forwarded-for.
+ * A direct caller may be able to fake that header, so authLimiter also caps by req.ip.
+ */
+function clientIp(req) {
+  const forwarded = process.env.VERCEL && req.get('x-vercel-forwarded-for');
+  return forwarded ? forwarded.split(',')[0].trim() : req.ip;
+}
+
+/**
  * Rate-limit key: the verified account id when the request carries a valid session
  * (so a signed-in user can't escape limits by rotating IPs), otherwise the client IP.
  * Only verifies the JWT signature; no DB lookup, so floods never reach MongoDB.
@@ -51,7 +61,7 @@ function clientKey(req) {
       // Invalid/expired token: fall back to IP
     }
   }
-  return `ip:${req.ip}`;
+  return `ip:${clientIp(req)}`;
 }
 
 /**
@@ -90,13 +100,13 @@ function rateLimit({ windowMs, max, key = clientKey, message = 'Too many request
 // Whole API: 600 requests / 5 min per account or IP (~2 req/s sustained; normal UI use is far below)
 const apiLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 600 });
 
-// Credential endpoints: 20 attempts / 15 min per IP against brute force and email flooding
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  key: (req) => `ip:${req.ip}`,
-  message: 'Too many attempts. Please wait 15 minutes and try again.',
-});
+// Credential endpoints: 20 attempts / 15 min per visitor against brute force and email flooding,
+// plus a looser cap on the connecting address so a faked visitor IP can't bypass the limit
+const AUTH_LIMIT = { windowMs: 15 * 60 * 1000, message: 'Too many attempts. Please wait 15 minutes and try again.' };
+const authLimiter = [
+  rateLimit({ ...AUTH_LIMIT, max: 300, key: (req) => `ip:${req.ip}` }),
+  rateLimit({ ...AUTH_LIMIT, max: 20, key: (req) => `ip:${clientIp(req)}` }),
+];
 
 // Credential endpoints: identity fields must be plain strings (rejects objects/arrays before controllers call string methods)
 const CREDENTIAL_FIELDS = ['email', 'password', 'name', 'code', 'newPassword'];
