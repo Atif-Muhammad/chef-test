@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
+import { showAlert } from '../../utils/dialogs';
 import Button from '../../components/shared/Button';
 import FormInput from '../../components/shared/FormInput';
 import Dialog from '../../components/shared/Dialog';
@@ -68,7 +69,7 @@ export default function ManageAllergens() {
       await saveMutation.mutateAsync({ id: editingId, body: { name: name.trim(), slug: slug.trim() } });
       handleCloseForm();
     } catch (err) {
-      alert(`Save error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Save error: ${err.response?.data?.message || err.message}`);
     }
   };
 
@@ -78,7 +79,7 @@ export default function ManageAllergens() {
       await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
     } catch (err) {
-      alert(`Delete error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Delete error: ${err.response?.data?.message || err.message}`);
     }
   };
 

@@ -2,8 +2,9 @@ const cron = require('node-cron');
 const Visit = require('../models/user-models/Visit');
 const User = require('../models/user-models/User');
 const { sendVisitReminder } = require('../services/shared/email.service');
+const { createNotification, templates: notiTemplates } = require('../services/shared/notification.service');
 
-// Emails a reminder for every pending/confirmed visit within the next 48h that hasn't had one.
+// Reminds (in-app alert + email) every pending/confirmed booking within the next 48h that hasn't had one.
 // Idempotent (reminderSent flag), so running it more than once a day is harmless.
 async function runVisitReminders() {
   const now = new Date();
@@ -20,7 +21,12 @@ async function runVisitReminders() {
     if (!visit.userId) continue;
 
     try {
-      await sendVisitReminder(visit.userId, visit);
+      // The in-app alert decides "sent", so a failed email never causes a second alert on the next run
+      const alert = await createNotification(notiTemplates.clientUpcomingReminder({ client: visit.userId, visit }));
+      await sendVisitReminder(visit.userId, visit).catch((err) => {
+        if (!alert) throw err;
+        console.error(`[CRON ERROR] Reminder email failed for visit ${visit._id}:`, err.message);
+      });
       visit.reminderSent = true;
       await visit.save();
       sent += 1;

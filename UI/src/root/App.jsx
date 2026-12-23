@@ -39,29 +39,36 @@ import ClientDetail from '../pages/admin-pages/ClientDetail';
 import ClientSelections from '../pages/admin-pages/ClientSelections';
 import ClientAllergyProfiles from '../pages/admin-pages/ClientAllergyProfiles';
 import ShoppingList from '../pages/admin-pages/ShoppingList';
+import EditMenu from '../pages/admin-pages/EditMenu';
 import ManageShoppingLists from '../pages/admin-pages/ManageShoppingLists';
 import PrivateRecipes from '../pages/admin-pages/PrivateRecipes';
+import Settings from '../pages/admin-pages/Settings';
 import AdminNotifications from '../pages/admin-pages/Notifications';
 
 import Loader from '../components/shared/Loader';
+import AppDialogs from '../components/shared/AppDialogs';
 
 // Route Guards with clean sub-page redirect preservation
+// Login URL that returns to this page afterwards; says so when an open session has just ended
+const loginUrl = (base, location, expired) =>
+  `${base}?redirect=${encodeURIComponent(location.pathname + location.search + location.hash)}${expired ? '&expired=1' : ''}`;
+
 function AdminRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionExpired } = useAuth();
   const location = useLocation();
   if (loading) return <Loader message="Checking admin access..." />;
   if (!user || user.role !== 'admin') {
-    return <Navigate to={`/admin/login?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+    return <Navigate to={loginUrl('/admin/login', location, sessionExpired)} replace />;
   }
   return children;
 }
 
 function ClientRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionExpired } = useAuth();
+  const location = useLocation();
   if (loading) return <Loader message="Verifying client access..." />;
   if (!user) {
-    // If no token found for user/, redirect to public website with login/signup on top
-    return <Navigate to="/" replace />;
+    return <Navigate to={loginUrl('/login', location, sessionExpired)} replace />;
   }
   return children;
 }
@@ -69,6 +76,7 @@ function ClientRoute({ children }) {
 export default function App() {
   return (
     <AuthProvider>
+      <AppDialogs />
       <Routes>
         {/* Public Website */}
         <Route path="/" element={<PublicWebsite />} />
@@ -123,6 +131,7 @@ export default function App() {
           <Route path="clients" element={<ManageClients />} />
           <Route path="clients/:id" element={<ClientDetail />} />
           <Route path="selections" element={<ClientSelections />} />
+          <Route path="selections/:id/menu" element={<EditMenu />} />
           <Route path="visits" element={<Navigate to="/admin/selections" replace />} />
           <Route path="shopping-lists" element={<ManageShoppingLists />} />
           <Route path="shopping-list" element={<Navigate to="/admin/shopping-lists" replace />} />
@@ -130,7 +139,7 @@ export default function App() {
           <Route path="recipes" element={<PrivateRecipes />} />
           <Route path="notifications" element={<AdminNotifications />} />
           <Route path="analytics" element={<Navigate to="/admin/dashboard" replace />} />
-          <Route path="settings" element={<Navigate to="/admin/dashboard" replace />} />
+          <Route path="settings" element={<Settings />} />
         </Route>
 
         {/* Fallback */}

@@ -1,3 +1,5 @@
+const { servingsSummary } = require('../servings');
+
 module.exports = ({ client, visit, dishes }) => {
   const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -8,7 +10,7 @@ module.exports = ({ client, visit, dishes }) => {
   const previewTime = (visit.arrivalWindow || 'Time slot pending').trim();
   const dishCount = dishes ? dishes.length : (visit.dishes ? visit.dishes.length : 0);
   const clientName = client?.name || 'Private Client';
-  const portions = visit.guests || visit.adults || 2;
+  const portions = servingsSummary(visit);
 
   return {
     recipientRole: 'admin',

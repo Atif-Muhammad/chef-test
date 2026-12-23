@@ -5,8 +5,15 @@ const SLOT_START_HOUR_DUBAI = { Morning: 10, Afternoon: 15 };
 const DUBAI_UTC_OFFSET = 4;
 const MIN_HOURS = 48;
 
-const slotFromWindow = (arrivalWindow) =>
-  String(arrivalWindow || '').toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning';
+// "Morning" / "Afternoon", or a clock range Chef Missy set such as "4:00 PM – 5:00 PM" (from 12:00 = Afternoon)
+function slotFromWindow(arrivalWindow) {
+  const text = String(arrivalWindow || '').toLowerCase();
+  if (text.includes('afternoon')) return 'Afternoon';
+  const clock = text.match(/^\s*(\d{1,2})(?::\d{2})?\s*(am|pm)?/);
+  if (!clock) return 'Morning';
+  const hour = (Number(clock[1]) % 12) + (clock[2] === 'pm' || (!clock[2] && Number(clock[1]) >= 12) ? 12 : 0);
+  return hour >= 12 ? 'Afternoon' : 'Morning';
+}
 
 // visitDate: Date or 'YYYY-MM-DD' (calendar date of the booking)
 function isSlotBookable(visitDate, arrivalWindow, now = Date.now()) {
@@ -20,4 +27,4 @@ function isSlotBookable(visitDate, arrivalWindow, now = Date.now()) {
   return start - now >= MIN_HOURS * 3600 * 1000;
 }
 
-module.exports = { isSlotBookable };
+module.exports = { isSlotBookable, slotFromWindow };

@@ -15,10 +15,21 @@ async function applyCategoryCourse(body) {
   body.type = COURSE_SLUGS.includes(slug) ? slug : 'main';
   body.isKidsMeal = body.type === 'kids';
   body.suitableForAges1to5 = body.type === 'kids';
+  if (body.type !== 'kids') body.ageGroups = []; // age groups only apply to Kids dishes
+}
+
+// Keeps only known age groups, once each, in their natural order
+function cleanAgeGroups(body) {
+  if (body.ageGroups === undefined) return;
+  // '6-12' was the earlier client-review band; the admin review replaced it with '6+'
+  const wanted = new Set(
+    (Array.isArray(body.ageGroups) ? body.ageGroups : [body.ageGroups]).map((g) => (String(g).trim() === '6-12' ? '6+' : String(g).trim()))
+  );
+  body.ageGroups = Dish.AGE_GROUPS.filter((g) => wanted.has(g));
 }
 
 // Builds the Mongo filter for the admin dish list (shared by the list and bulk status actions)
-async function buildDishFilter({ search, category, dietaryTag, allergen, status } = {}) {
+async function buildDishFilter({ search, category, dietaryTag, allergen, status, includeCustom } = {}) {
 
   const andConditions = [];
 
@@ -87,6 +98,13 @@ async function buildDishFilter({ search, category, dietaryTag, allergen, status 
     }
   }
 
+  // Custom dishes stay out of the catalogue list unless asked for
+  if (status === 'custom') {
+    andConditions.push({ isCustom: true });
+  } else if (includeCustom !== 'true') {
+    andConditions.push({ isCustom: { $ne: true } });
+  }
+
   // 5. Status
   if (status) {
     if (status === 'active') {
@@ -103,7 +121,7 @@ async function buildDishFilter({ search, category, dietaryTag, allergen, status 
 // They are labelled in the list and skipped by bulk activation.
 const TEST_NAME = /^(test|abc|abd|asd|xyz|sample|dummy)\b|\btest\b/i;
 async function getReviewFlags() {
-  const all = await Dish.find({}, 'name').lean();
+  const all = await Dish.find({ isCustom: { $ne: true } }, 'name').lean();
   const counts = new Map();
   all.forEach((d) => {
     const key = String(d.name || '').trim().toLowerCase();
@@ -176,12 +194,15 @@ exports.createDish = async (req, res, next) => {
     } else if (req.body.photoUrl && (!req.body.photos || req.body.photos.length === 0)) {
       req.body.photos = [req.body.photoUrl];
     }
+    cleanAgeGroups(req.body);
     await applyCategoryCourse(req.body);
     if (req.body.isKidsMeal !== undefined || req.body.suitableForAges1to5 !== undefined) {
       const isKids = Boolean(req.body.isKidsMeal || req.body.suitableForAges1to5);
       req.body.isKidsMeal = isKids;
       req.body.suitableForAges1to5 = isKids;
     }
+    req.body.isCustom = req.body.isCustom === true;
+    if (req.body.isCustom) req.body.isPublished = false;
     const dish = await Dish.create(req.body);
     const populated = await Dish.findById(dish._id).populate('categoryId', 'name slug');
     return res.status(201).json({ dish: serializeDish(populated, true) });
@@ -237,12 +258,17 @@ exports.updateDish = async (req, res, next) => {
       }
     }
 
+    cleanAgeGroups(req.body);
     await applyCategoryCourse(req.body);
     if (req.body.isKidsMeal !== undefined || req.body.suitableForAges1to5 !== undefined) {
       const isKids = Boolean(req.body.isKidsMeal || req.body.suitableForAges1to5);
       req.body.isKidsMeal = isKids;
       req.body.suitableForAges1to5 = isKids;
     }
+
+    // A custom dish can't be published. Converting it (isCustom: false) makes it an inactive catalogue dish first.
+    if (req.body.isCustom !== undefined) req.body.isCustom = req.body.isCustom === true;
+    if (existing.isCustom || req.body.isCustom) req.body.isPublished = false;
 
     const dish = await Dish.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
@@ -413,7 +439,8 @@ exports.bulkUpdateDishStatus = async (req, res, next) => {
       return res.status(400).json({ message: 'Select dishes or a filter first.' });
     }
 
-    const matching = await Dish.find(target, '_id isPublished').lean();
+    // Custom dishes are never published in bulk: they have to be converted first
+    const matching = await Dish.find({ $and: [target, { isCustom: { $ne: true } }] }, '_id isPublished').lean();
     const flags = isPublished ? await getReviewFlags() : new Map();
     const skipped = matching.filter((d) => flags.has(String(d._id)));
     const toChange = matching.filter((d) => !flags.has(String(d._id)) && d.isPublished !== isPublished);

@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Card from './Card';
+
+const openDialogs = [];
 
 export default function Dialog({
   isOpen,
@@ -12,13 +14,25 @@ export default function Dialog({
   cardStyle = {},
   className = '',
 }) {
+  // With dialogs on top of each other, Escape closes only the last one opened
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
+    if (!isOpen) return undefined;
+    const me = {};
+    openDialogs.push(me);
     const handleEsc = (e) => {
-      if (e.key === 'Escape' && isOpen) onClose();
+      if (e.key === 'Escape' && openDialogs[openDialogs.length - 1] === me) {
+        e.stopImmediatePropagation();
+        closeRef.current?.();
+      }
     };
     window.addEventListener('keydown', handleEsc);
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleEsc);
+      openDialogs.splice(openDialogs.indexOf(me), 1);
+    };
+  }, [isOpen]);
 
   // Lock body scroll and prevent background interaction when dialog is open
   useEffect(() => {

@@ -162,6 +162,15 @@ export default function AdminLayout() {
         </svg>
       ),
     },
+    {
+      to: '/admin/settings',
+      label: 'Settings',
+      icon: (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path>
+        </svg>
+      ),
+    },
   ];
 
   return (
@@ -425,7 +434,9 @@ export default function AdminLayout() {
         </header>
 
         {/* View Outlet - Responsive padding for mobile and desktop */}
-        <main style={{ padding: isMobile ? '6px 4px 14px' : '16px 20px', flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+        {/* The page itself scrolls. `clip` (not hidden/auto) keeps this from becoming a scroll box, which would stop
+            sticky bars and side panels inside from sticking. */}
+        <main style={{ padding: isMobile ? '6px 4px 14px' : '16px 20px', flex: 1, minWidth: 0, overflowX: 'clip' }}>
           <Outlet />
         </main>
       </div>

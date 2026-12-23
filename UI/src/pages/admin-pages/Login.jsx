@@ -20,7 +20,9 @@ export default function AdminLogin() {
     password: '',
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(
+    searchParams.get('expired') === '1' ? 'Your session has ended. Please log in again.' : ''
+  );
   const [loading, setLoading] = useState(false);
 
   // If already authenticated as admin, redirect to target dashboard or subpage

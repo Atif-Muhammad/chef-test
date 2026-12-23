@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Clock } from 'lucide-react';
 import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
+import { ageLabel } from '../../utils/ageGroups';
 import { DishDetailSkeleton } from '../../components/skeletons';
 import KeyIngredients, { STORAGE_MESSAGE } from '../../components/user-components/KeyIngredients';
 import {
@@ -406,7 +407,7 @@ export default function DishDetail() {
               </span>
 
 
-              {(currentDish.suitableForAges1to5 || currentDish.isKidsMeal) && (
+              {ageLabel(currentDish) && (
                 <span
                   style={{
                     fontSize: '0.72rem',
@@ -418,7 +419,7 @@ export default function DishDetail() {
                     fontWeight: 600,
                   }}
                 >
-                  Child-friendly
+                  {ageLabel(currentDish)}
                 </span>
               )}
 

@@ -1,4 +1,5 @@
 const env = require('../../config/env');
+const { servingsSummary } = require('../servings');
 
 module.exports = ({ user, visit, missingItems = [] }) => {
   const dateInputValue = new Date(visit.visitDate).toISOString().split('T')[0];
@@ -25,7 +26,7 @@ Chef Missy has reserved ${visitDateFormatted} for you.
 --- Your Booking ---
 Scheduled Date: ${visitDateFormatted}
 Time slot: ${visit.arrivalWindow || 'To be confirmed'}
-Servings: ${visit.guests || visit.adults || 2}
+Servings: ${servingsSummary(visit)}
 
 To complete your menu, please add the missing details:
 ${missingListText}

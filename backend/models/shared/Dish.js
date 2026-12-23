@@ -17,9 +17,17 @@ const IngredientSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    // "Show as Key Ingredient": only ticked names are shown to clients. Every line still counts for
+    // allergens and shopping totals. While no line on a dish is ticked, clients see all names.
+    isKey: {
+      type: Boolean,
+      default: false,
+    },
   },
   { _id: false }
 );
+
+const AGE_GROUPS = ['1-2', '3-5', '6+'];
 
 const DishSchema = new mongoose.Schema(
   {
@@ -105,6 +113,12 @@ const DishSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Custom dish made for one client's menu: hidden from the catalogue and never published, but the chef can
+    // reuse it on other bookings or convert it to a catalogue dish.
+    isCustom: {
+      type: Boolean,
+      default: false,
+    },
     isKidsMeal: {
       type: Boolean,
       default: false,
@@ -112,6 +126,12 @@ const DishSchema = new mongoose.Schema(
     suitableForAges1to5: {
       type: Boolean,
       default: false,
+    },
+    // Kids dishes only: the age groups the chef assigns (1-2, 3-5, 6+ years; admin review, replacing 6-12). Untagged kids dishes
+    // show under "All Ages" only.
+    ageGroups: {
+      type: [{ type: String, enum: AGE_GROUPS }],
+      default: [],
     },
     type: {
       type: String,
@@ -125,3 +145,4 @@ const DishSchema = new mongoose.Schema(
 DishSchema.index({ name: 'text', description: 'text' });
 
 module.exports = mongoose.model('Dish', DishSchema);
+module.exports.AGE_GROUPS = AGE_GROUPS;

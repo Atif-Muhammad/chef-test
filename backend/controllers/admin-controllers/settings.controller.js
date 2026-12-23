@@ -3,6 +3,7 @@ const Admin = require('../../models/admin-models/Admin');
 const Visit = require('../../models/user-models/Visit');
 const env = require('../../config/env');
 const nodemailer = require('nodemailer');
+const { getAppSettings, updateAppSettings } = require('../../services/shared/appSettings.service');
 
 exports.getSettings = async (req, res, next) => {
   try {
@@ -31,6 +32,7 @@ exports.getSettings = async (req, res, next) => {
         smtpPort: env.SMTP_PORT,
       },
       upcomingReminders: upcomingVisits,
+      booking: await getAppSettings(),
     });
   } catch (err) {
     next(err);
@@ -108,5 +110,29 @@ exports.sendTestEmail = async (req, res, next) => {
     return res.json({ message: `Diagnostic email successfully dispatched to ${recipient}.` });
   } catch (err) {
     return res.status(500).json({ message: `Email delivery failed: ${err.message}` });
+  }
+};
+
+/** Booking settings: the "Allow clients to request dates" switch and the WhatsApp contact number. */
+exports.updateBookingSettings = async (req, res, next) => {
+  try {
+    const changes = {};
+    if (req.body.allowDateRequests !== undefined) {
+      if (typeof req.body.allowDateRequests !== 'boolean') {
+        return res.status(400).json({ message: 'allowDateRequests must be true or false.' });
+      }
+      changes.allowDateRequests = req.body.allowDateRequests;
+    }
+    if (req.body.whatsappNumber !== undefined) {
+      const digits = String(req.body.whatsappNumber || '').replace(/[^0-9]/g, '');
+      if (digits && (digits.length < 8 || digits.length > 15)) {
+        return res.status(400).json({ message: 'Enter the WhatsApp number with country code, e.g. 971 50 123 4567.' });
+      }
+      changes.whatsappNumber = digits;
+    }
+    const booking = await updateAppSettings(changes);
+    return res.json({ message: 'Booking settings saved.', booking });
+  } catch (err) {
+    next(err);
   }
 };

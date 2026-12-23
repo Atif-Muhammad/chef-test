@@ -1,8 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Clock, Package, Plus, SlidersHorizontal, Eye, ClipboardList, Trash2 } from 'lucide-react';
+import { Clock, Package, Plus, SlidersHorizontal, Eye, ClipboardList, Trash2, Edit3 } from 'lucide-react';
 import api from '../../config/shared/api';
+import { askConfirm, showAlert } from '../../utils/dialogs';
+import ServingsStepper from '../../components/shared/ServingsStepper';
+import DateRequestDecision from '../../components/admin-components/DateRequestDecision';
+import RescheduleDialog from '../../components/admin-components/RescheduleDialog';
+import { clampServings, servingsSummary, dishServings as visitDishServings, servingsText } from '../../utils/shopping';
+import { bookingNo } from '../../utils/bookingNumber';
+import CustomSelect from '../../components/shared/CustomSelect';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -43,17 +50,11 @@ export default function ClientSelections() {
   const clientDropdownRef = useRef(null);
   const [search, setSearch] = useState('');
 
-  // From-To date filters (default to 10 days: 5 days prev, 5 days ahead of current date)
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 5);
-    return toDateInputValue(d);
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    return toDateInputValue(d);
-  });
+  // Which bookings: upcoming by default, or past, all, or a custom From/To range
+  const [period, setPeriod] = useState('upcoming');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [sort, setSort] = useState('newest');
 
   // Modals
   const [detailModalVisit, setDetailModalVisit] = useState(null);
@@ -73,13 +74,14 @@ export default function ClientSelections() {
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2000);
     } catch {
-      window.prompt('Copy this link:', menuLinkFor(visit));
+      showAlert('Copying isn’t allowed here. Select the link below and copy it.', { title: 'Copy link', copyText: menuLinkFor(visit) });
     }
   };
   const whatsappMenuLink = (visit) =>
     `https://wa.me/?text=${encodeURIComponent(
-      `Hello ${visit.userId?.name || ''}, please choose your dishes for your menu with Chef Missy: ${menuLinkFor(visit)}`
+      `Hello ${visit.userId?.name || ''}, please choose your dishes for your menu with Chef Missy: ${menuLinkFor(visit)} (booking ${bookingNo(visit)})`
     )}`;
+  const [rescheduleVisit, setRescheduleVisit] = useState(null);
   const [statusModal, setStatusModal] = useState({
     open: false,
     visit: null,
@@ -104,6 +106,8 @@ export default function ClientSelections() {
     startTime: '16:00',
     endTime: '17:00',
     adults: 2,
+    servings: 2,
+    dishServings: {},
     children: 0,
     childrenAges: '',
     notes: '',
@@ -121,23 +125,24 @@ export default function ClientSelections() {
   const [visitParams, setVisitParams] = useState(null);
   useEffect(() => {
     const timer = setTimeout(() => {
-      const params = {};
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
+      // A search looks through every date, so an old or far-off booking is found by its number or client
+      const params = { view: search.trim() && period === 'upcoming' ? 'all' : period, sort };
+      if (period === 'custom' && startDate) params.startDate = startDate;
+      if (period === 'custom' && endDate) params.endDate = endDate;
       if (activeTab && activeTab !== 'all') params.status = activeTab;
       if (search && search.trim()) params.search = search.trim();
       setVisitParams(params);
     }, 200);
     return () => clearTimeout(timer);
-  }, [startDate, endDate, activeTab, search]);
+  }, [period, startDate, endDate, activeTab, search, sort]);
 
-  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null });
+  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null, placeholderData: keepPreviousData });
   const visits = visitsQuery.data?.visits || [];
   const loading = visitParams === null || visitsQuery.isLoading;
 
   // Clients and dishes load lazily when the create modal first opens
   const clientsQuery = useQuery({ queryKey: ['/admin/clients'], enabled: isCreateOpen });
-  const dishesQuery = useQuery({ queryKey: ['/admin/dishes'], enabled: isCreateOpen });
+  const dishesQuery = useQuery({ queryKey: ['/admin/dishes', { includeCustom: 'true' }], enabled: isCreateOpen });
   const clientsList = clientsQuery.data?.clients || [];
   const allDishes = dishesQuery.data?.dishes || [];
   const loadingClients = clientsQuery.isLoading;
@@ -152,6 +157,33 @@ export default function ClientSelections() {
     mutationFn: ({ visitId, payload }) => api.patch(`/admin/visits/${visitId}/status`, payload),
     onSuccess: refreshVisits,
   });
+  // "Confirm & share shopping list": one step, one alert and one email to the client
+  const confirmShareMutation = useMutation({
+    mutationFn: (visitId) => api.post(`/admin/visits/${visitId}/confirm-and-share`),
+    onSuccess: (res) => {
+      refreshVisits();
+      if (res?.data?.visit) setDetailModalVisit(res.data.visit);
+    },
+  });
+  const confirmAndShare = async (v) => {
+    const ok = await askConfirm('Confirm this menu and share the shopping list? The client gets one alert and one email.', { title: 'Confirm & share', confirmText: 'Confirm & share' });
+    if (!ok) return;
+    try {
+      await confirmShareMutation.mutateAsync(v._id);
+    } catch (err) {
+      showAlert(err.response?.data?.message || err.message || 'Could not confirm and share.');
+    }
+  };
+  const changeRequestMutation = useMutation({
+    mutationFn: ({ visitId, requestId, status }) => api.patch(`/admin/visits/${visitId}/change-requests/${requestId}`, { status }),
+    onSuccess: (res, vars) => {
+      refreshVisits();
+      setDetailModalVisit((prev) => (prev && prev._id === vars.visitId ? { ...prev, changeRequests: res.data.changeRequests } : prev));
+    },
+  });
+  const canConfirmAndShare = (v) =>
+    v.status === 'pending' && !v.shoppingListShared && (v.dishes || []).length > 0;
+  const openChangeRequests = (v) => (v.changeRequests || []).filter((r) => r.status === 'open');
 
   // Deep-link auto dossier opener when visitIdParam is in URL
   useEffect(() => {
@@ -194,6 +226,8 @@ export default function ClientSelections() {
       startTime: '16:00',
       endTime: '17:00',
       adults: 2,
+    servings: 2,
+    dishServings: {},
       children: 0,
       childrenAges: '',
       notes: '',
@@ -222,7 +256,7 @@ export default function ClientSelections() {
   };
 
   const statusOptions = [
-    { id: 'all', label: 'All Requests' },
+    { id: 'all', label: period === 'upcoming' && !search.trim() ? 'All Active' : 'All Statuses' },
     { id: 'pending', label: 'Pending' },
     { id: 'confirmed', label: 'Confirmed' },
     { id: 'ready', label: 'Ready' },
@@ -339,9 +373,11 @@ export default function ClientSelections() {
         arrivalWindow: formattedWindow,
         notes: (createForm.notes || '').trim(),
         chefNotes: (createForm.chefNotes || '').trim(),
+        servings: clampServings(createForm.servings),
         dishes: createForm.selectedDishes.map((d) => ({
           dishId: d._id,
           course: d.type || 'main',
+          servings: clampServings(createForm.dishServings?.[d._id], clampServings(createForm.servings)),
         })),
       };
 
@@ -405,8 +441,8 @@ export default function ClientSelections() {
 
       const payload = {
         status: statusModal.targetStatus,
-        arrivalWindow: formattedWindow,
-        visitDate: statusModal.confirmedDate,
+        // Only the confirm step shows date and time fields; other steps must not touch them
+        ...(statusModal.targetStatus === 'confirmed' ? { arrivalWindow: formattedWindow, visitDate: statusModal.confirmedDate } : {}),
         chefNotes: statusModal.chefNotes,
         cancellationReason: statusModal.cancellationReason,
       };
@@ -420,7 +456,7 @@ export default function ClientSelections() {
 
       setStatusModal((prev) => ({ ...prev, open: false, submitting: false }));
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update booking status');
+      showAlert(err.response?.data?.message || 'Failed to update booking status');
       setStatusModal((prev) => ({ ...prev, submitting: false }));
     }
   };
@@ -460,12 +496,22 @@ export default function ClientSelections() {
   };
 
   const activeFilterCount =
-    (activeTab !== 'all' ? 1 : 0) + (startDate ? 1 : 0) + (endDate ? 1 : 0);
+    (activeTab !== 'all' ? 1 : 0) + (period !== 'upcoming' ? 1 : 0) + (sort !== 'newest' ? 1 : 0);
+  const pickPeriod = (next) => {
+    setPeriod(next);
+    setStartDate('');
+    setEndDate('');
+  };
+  const pickRange = (from, to) => {
+    setStartDate(from);
+    setEndDate(to);
+    setPeriod(from || to ? 'custom' : 'upcoming');
+  };
 
   const resetFilters = () => {
     setActiveTab('all');
-    setStartDate('');
-    setEndDate('');
+    pickPeriod('upcoming');
+    setSort('newest');
     setSearch('');
   };
 
@@ -488,6 +534,9 @@ export default function ClientSelections() {
               <strong style={{ fontSize: '0.80rem', color: '#1a1814' }}>
                 {client.name || 'Private Client'}
               </strong>
+              <span title="Booking number" style={{ fontSize: '0.68rem', fontFamily: 'monospace', fontWeight: 700, color: '#2e3b12', backgroundColor: '#f1f6ec', border: '1px solid #d6e2c2', padding: '0 5px', borderRadius: '3px' }}>
+                {bookingNo(v)}
+              </span>
               <span style={{ fontSize: '0.68rem', color: '#57534e' }}>• {formattedDate}</span>
             </div>
 
@@ -537,8 +586,18 @@ export default function ClientSelections() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               {getStatusBadge(v.status)}
               <span style={{ fontSize: '0.68rem', color: '#4a453e', fontWeight: 600 }}>
-                {v.guests} Guests ({v.dishes?.length || 0} dishes)
+                {servingsText(v)} ({v.dishes?.length || 0} dishes)
               </span>
+              {v.shoppingRequested && (
+                <span title="Client asked Chef Missy to shop (+AED 50)" style={{ fontSize: '0.62rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#f1f6ec', color: '#2e3b12', border: '1px solid #d6e2c2' }}>
+                  Shopping requested
+                </span>
+              )}
+              {openChangeRequests(v).length > 0 && (
+                <span style={{ fontSize: '0.62rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d' }}>
+                  {openChangeRequests(v).some((r) => r.kind === 'date') ? 'New date requested' : 'Change requested'}{openChangeRequests(v).length > 1 ? ` (${openChangeRequests(v).length})` : ''}
+                </span>
+              )}
             </div>
 
             {dishNames.length > 0 && (
@@ -613,6 +672,25 @@ export default function ClientSelections() {
           },
         ];
 
+        if (['pending', 'confirmed'].includes(v.status)) {
+          items.push({
+            label: 'Edit Menu',
+            icon: <Edit3 size={13} />,
+            onClick: () => navigate(`/admin/selections/${v._id}/menu`),
+          });
+          items.push({
+            label: 'Change Date & Time',
+            icon: <Clock size={13} />,
+            onClick: () => setRescheduleVisit(v),
+          });
+        }
+        if (canConfirmAndShare(v)) {
+          items.push({
+            label: 'Confirm & Share Shopping List',
+            icon: <CheckCircleIcon size={13} color="#15803d" />,
+            onClick: () => confirmAndShare(v),
+          });
+        }
         if (v.status === 'pending') {
           items.push({
             label: 'Confirm Appointment',
@@ -620,7 +698,7 @@ export default function ClientSelections() {
             onClick: () => openStatusModal(v, 'confirmed'),
           });
           items.push({
-            label: 'Decline / Cancel',
+            label: 'Cancel Reservation',
             icon: <Trash2 size={13} />,
             variant: 'danger',
             onClick: () => openStatusModal(v, 'cancelled'),
@@ -632,7 +710,7 @@ export default function ClientSelections() {
             onClick: () => openStatusModal(v, 'ready'),
           });
           items.push({
-            label: 'Cancel Appointment',
+            label: 'Cancel Reservation',
             icon: <Trash2 size={13} />,
             variant: 'danger',
             onClick: () => openStatusModal(v, 'cancelled'),
@@ -644,7 +722,7 @@ export default function ClientSelections() {
             onClick: () => openStatusModal(v, 'completed'),
           });
           items.push({
-            label: 'Cancel Appointment',
+            label: 'Cancel Reservation',
             icon: <Trash2 size={13} />,
             variant: 'danger',
             onClick: () => openStatusModal(v, 'cancelled'),
@@ -695,8 +773,16 @@ export default function ClientSelections() {
         </div>
       </div>
       <p className="admin-page-subtitle">
-        Manage client booking requests, set confirmed arrival windows, check allergy safety ({visits.length} total).
+        Manage client booking requests, set confirmed arrival windows, check allergy safety ({visits.length} {search.trim() ? 'found' : period === 'upcoming' ? 'upcoming' : 'shown'}).
       </p>
+
+      {rescheduleVisit && (
+        <RescheduleDialog
+          visit={rescheduleVisit}
+          onClose={() => setRescheduleVisit(null)}
+          onSaved={(updated) => setDetailModalVisit((prev) => (prev?._id === updated._id ? { ...prev, ...updated } : prev))}
+        />
+      )}
 
       {/* Success Notification Alert */}
       {createSuccessMsg && (
@@ -725,7 +811,8 @@ export default function ClientSelections() {
           <SearchIcon size={13} color="#9ca3af" />
           <input
             type="text"
-            placeholder="Search client, email, phone, or dish..."
+            placeholder="Search by booking number, client or dish..."
+            aria-label="Search reservations"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -766,6 +853,28 @@ export default function ClientSelections() {
         onReset={resetFilters}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <CustomSelect
+            label="Show"
+            size="sm"
+            value={period}
+            onChange={pickPeriod}
+            options={[
+              { value: 'upcoming', label: search.trim() ? 'All dates (searching)' : 'Upcoming' },
+              { value: 'past', label: 'Past' },
+              ...(period === 'upcoming' && search.trim() ? [] : [{ value: 'all', label: 'All dates' }]),
+              ...(period === 'custom' ? [{ value: 'custom', label: 'Chosen dates' }] : []),
+            ]}
+          />
+          <CustomSelect
+            label="Order"
+            size="sm"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: 'newest', label: 'Latest booking first' },
+              { value: 'date', label: period === 'past' ? 'Most recent date first' : 'Nearest date first' },
+            ]}
+          />
           <div>
             <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: '#4a453e', marginBottom: '4px' }}>
               Status
@@ -808,7 +917,7 @@ export default function ClientSelections() {
             </label>
             <CustomDatePicker
               value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              onChange={(e) => pickRange(e.target.value, endDate)}
               style={{ height: '34px', fontSize: '0.76rem', width: '100%' }}
               wrapperStyle={{ width: '100%' }}
             />
@@ -820,56 +929,10 @@ export default function ClientSelections() {
             </label>
             <CustomDatePicker
               value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              onChange={(e) => pickRange(startDate, e.target.value)}
               style={{ height: '34px', fontSize: '0.76rem', width: '100%' }}
               wrapperStyle={{ width: '100%' }}
             />
-          </div>
-
-          <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-            <button
-              type="button"
-              onClick={() => {
-                const prev5 = new Date();
-                prev5.setDate(prev5.getDate() - 5);
-                const ahead5 = new Date();
-                ahead5.setDate(ahead5.getDate() + 5);
-                setStartDate(toDateInputValue(prev5));
-                setEndDate(toDateInputValue(ahead5));
-              }}
-              style={{
-                flex: 1,
-                padding: '6px 8px',
-                borderRadius: '4px',
-                border: '1px solid var(--color-border, #ece7de)',
-                backgroundColor: '#ffffff',
-                fontSize: '0.70rem',
-                color: 'var(--color-primary, #2e3b12)',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              &plusmn;5-Day Preset
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStartDate('');
-                setEndDate('');
-              }}
-              style={{
-                flex: 1,
-                padding: '6px 8px',
-                borderRadius: '4px',
-                border: '1px solid var(--color-border, #ece7de)',
-                backgroundColor: '#ffffff',
-                fontSize: '0.70rem',
-                color: '#716c62',
-                cursor: 'pointer',
-              }}
-            >
-              All Dates
-            </button>
           </div>
         </div>
       </FilterDrawer>
@@ -880,9 +943,7 @@ export default function ClientSelections() {
         data={filteredVisits}
         selectable={false}
         emptyMessage={
-          search || startDate || endDate || activeTab !== 'all'
-            ? 'No dining appointments match your date and search filters.'
-            : 'No dining appointments scheduled.'
+          search.trim() || activeFilterCount > 0 ? 'No reservations match your search and filters.' : 'No upcoming reservations.'
         }
       />
 
@@ -891,7 +952,7 @@ export default function ClientSelections() {
         <Dialog
           isOpen={Boolean(detailModalVisit)}
           onClose={() => setDetailModalVisit(null)}
-          title={`Booking Details: ${detailModalVisit.userId?.name || 'Client'}`}
+          title={`Booking ${bookingNo(detailModalVisit)}: ${detailModalVisit.userId?.name || 'Client'}`}
           maxWidth="780px"
           cardStyle={{
             borderRadius: '4px',
@@ -911,10 +972,23 @@ export default function ClientSelections() {
                     year: 'numeric',
                   })}
                 </strong>{' '}
-                &bull; Guests: <strong>{detailModalVisit.guests}</strong>
+                &bull; Servings: <strong>{servingsSummary(detailModalVisit)}</strong>
               </span>
 
               <div className="dialog-footer-actions">
+                {['pending', 'confirmed', 'ready'].includes(detailModalVisit.status) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      openStatusModal(detailModalVisit, 'cancelled');
+                      setDetailModalVisit(null);
+                    }}
+                    style={{ borderRadius: '4px', boxShadow: 'none', height: '32px', fontSize: '0.74rem', padding: '0 12px', color: '#b91c1c', borderColor: '#fecaca' }}
+                  >
+                    Cancel Reservation
+                  </Button>
+                )}
                 {(!detailModalVisit.dishes || detailModalVisit.dishes.length === 0) && detailModalVisit.status !== 'cancelled' && (
                   <>
                     <Button variant="outline" size="sm" onClick={() => copyMenuLink(detailModalVisit)} style={{ borderRadius: '4px' }}>
@@ -943,6 +1017,18 @@ export default function ClientSelections() {
                 >
                   Close
                 </Button>
+                {canConfirmAndShare(detailModalVisit) && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => confirmAndShare(detailModalVisit)}
+                    disabled={confirmShareMutation.isPending}
+                    title="Confirms the menu and shares the shopping list with one alert and one email"
+                    style={{ borderRadius: '4px', boxShadow: 'none', height: '32px', fontSize: '0.74rem', padding: '0 12px', backgroundColor: '#15803d', border: '1px solid #166534' }}
+                  >
+                    {confirmShareMutation.isPending ? 'Sharing...' : 'Confirm & Share List'}
+                  </Button>
+                )}
                 {detailModalVisit.status === 'pending' && (
                   <Button
                     variant="primary"
@@ -1008,6 +1094,29 @@ export default function ClientSelections() {
                     Mark Completed
                   </Button>
                 )}
+                {['pending', 'confirmed'].includes(detailModalVisit.status) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate(`/admin/selections/${detailModalVisit._id}/menu`)}
+                    style={{ borderRadius: '4px', boxShadow: 'none', height: '32px', fontSize: '0.74rem', padding: '0 12px' }}
+                  >
+                    Edit Menu
+                  </Button>
+                )}
+                {['pending', 'confirmed'].includes(detailModalVisit.status) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRescheduleVisit(detailModalVisit);
+                      setDetailModalVisit(null);
+                    }}
+                    style={{ borderRadius: '4px', boxShadow: 'none', height: '32px', fontSize: '0.74rem', padding: '0 12px' }}
+                  >
+                    Change Date &amp; Time
+                  </Button>
+                )}
                 <Link to={`/admin/shopping-list/${detailModalVisit._id}`}>
                   <Button
                     variant="primary"
@@ -1032,6 +1141,49 @@ export default function ClientSelections() {
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {detailModalVisit.shoppingRequested && (
+              <div style={{ padding: '8px 12px', borderRadius: '4px', backgroundColor: '#f1f6ec', border: '1px solid #d6e2c2', fontSize: '0.74rem', color: '#2e3b12' }}>
+                <strong>Shopping requested (+AED 50):</strong> the client asked you to buy the ingredients.
+              </div>
+            )}
+
+            {(detailModalVisit.changeRequests || []).length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: '4px', backgroundColor: '#fffbeb', border: '1px solid #fcd34d' }}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#92400e', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px' }}>
+                  Change Requests
+                </div>
+                {[...detailModalVisit.changeRequests].reverse().map((r) => r.kind === 'date' ? (
+                  <DateRequestDecision
+                    key={r._id}
+                    visit={detailModalVisit}
+                    request={r}
+                    onSaved={(updated) => setDetailModalVisit((prev) => (prev?._id === updated._id ? { ...prev, ...updated } : prev))}
+                  />
+                ) : (
+                  <div key={r._id} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', alignItems: 'flex-start', padding: '6px 0', borderTop: '1px solid #fde68a', fontSize: '0.74rem' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ color: '#1e1b16', overflowWrap: 'anywhere' }}>&ldquo;{r.message}&rdquo;</span>
+                      <span style={{ display: 'block', fontSize: '0.64rem', color: '#716c62' }}>
+                        {new Date(r.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        {r.status === 'resolved' ? ' · Handled' : ' · Open'}
+                      </span>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={changeRequestMutation.isPending}
+                      onClick={() =>
+                        changeRequestMutation.mutate({ visitId: detailModalVisit._id, requestId: r._id, status: r.status === 'resolved' ? 'open' : 'resolved' })
+                      }
+                      style={{ height: '26px', fontSize: '0.68rem', padding: '0 8px', whiteSpace: 'nowrap', boxShadow: 'none' }}
+                    >
+                      {r.status === 'resolved' ? 'Reopen' : 'Mark handled'}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Client Information Header Box */}
             <div
               style={{
@@ -1098,7 +1250,7 @@ export default function ClientSelections() {
                     Selected Dishes ({detailModalVisit.dishes?.length || 0})
                   </div>
                   <span style={{ fontSize: '0.66rem', color: '#065f46', fontWeight: 600 }}>
-                    {detailModalVisit.guests} Portions Each
+                    Servings: {servingsSummary(detailModalVisit)}
                   </span>
                 </div>
 
@@ -1126,8 +1278,8 @@ export default function ClientSelections() {
                           </span>
                         </div>
                         <div style={{ textAlign: 'right' }}>
-                          <span style={{ fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>{detailModalVisit.guests}</span>
-                          <span style={{ fontSize: '0.62rem', color: '#716c62', display: 'block' }}>portions</span>
+                          <span style={{ fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>× {visitDishServings(item, detailModalVisit)}</span>
+                          <span style={{ fontSize: '0.62rem', color: '#716c62', display: 'block' }}>servings</span>
                         </div>
                       </div>
                     );
@@ -1209,7 +1361,7 @@ export default function ClientSelections() {
               ? 'Mark Meals as Prepared'
               : statusModal.targetStatus === 'completed'
               ? 'Mark Booking as Completed'
-              : 'Decline / Cancel Appointment'
+              : 'Cancel Reservation'
           }
           maxWidth="460px"
           cardStyle={{
@@ -1235,7 +1387,7 @@ export default function ClientSelections() {
                   padding: '0 12px',
                 }}
               >
-                Cancel
+                {statusModal.targetStatus === 'cancelled' ? 'Keep Reservation' : 'Cancel'}
               </Button>
               <Button
                 variant={statusModal.targetStatus === 'cancelled' ? 'danger' : 'primary'}
@@ -1266,14 +1418,14 @@ export default function ClientSelections() {
                   ? 'Mark Ready & Notify'
                   : statusModal.targetStatus === 'completed'
                   ? 'Mark Completed'
-                  : 'Cancel Appointment'}
+                  : 'Cancel & Tell Client'}
               </Button>
             </div>
           }
         >
           <form onSubmit={handleStatusSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <p style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)', margin: 0 }}>
-              Client: <strong>{statusModal.visit.userId?.name || 'Client'}</strong> &bull; Requested Date:{' '}
+              Booking <strong>{bookingNo(statusModal.visit)}</strong> &bull; Client: <strong>{statusModal.visit.userId?.name || 'Client'}</strong> &bull; Date:{' '}
               {formatLocalDate(statusModal.visit.visitDate)}
             </p>
 
@@ -1463,14 +1615,14 @@ export default function ClientSelections() {
             {statusModal.targetStatus === 'cancelled' && (
               <div>
                 <label style={{ fontSize: '0.74rem', fontWeight: 600, display: 'block', marginBottom: '4px', color: '#1e1b16' }}>
-                  Cancellation Reason (sent in email to client) *
+                  Reason (optional, the client sees it)
                 </label>
                 <textarea
                   rows={3}
-                  required
+                  maxLength={500}
                   value={statusModal.cancellationReason}
                   onChange={(e) => setStatusModal({ ...statusModal, cancellationReason: e.target.value })}
-                  placeholder="e.g. Ingredient supply disruption, emergency schedule conflict..."
+                  placeholder="e.g. Cancelled at your request."
                   style={{
                     width: '100%',
                     padding: '7px 10px',
@@ -2087,21 +2239,11 @@ export default function ClientSelections() {
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-                <span style={{ fontSize: '0.70rem', color: '#716c62', marginBottom: '4px' }}>Total Party</span>
-                <span
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    color: '#1e1b16',
-                    backgroundColor: '#f6f3eb',
-                    padding: '6px 10px',
-                    borderRadius: '4px',
-                    border: '1px solid #ede8df',
-                    textAlign: 'center',
-                  }}
-                >
-                  {(parseInt(createForm.adults, 10) || 0) + (parseInt(createForm.children, 10) || 0)} Guests
-                </span>
+                <span style={{ fontSize: '0.70rem', color: '#716c62', marginBottom: '4px' }}>Servings per dish</span>
+                <ServingsStepper
+                  value={clampServings(createForm.servings)}
+                  onChange={(n) => setCreateForm((prev) => ({ ...prev, servings: n, dishServings: {} }))}
+                />
               </div>
             </div>
 
@@ -2264,6 +2406,12 @@ export default function ClientSelections() {
                       }}
                     >
                       <span style={{ fontWeight: 600, color: '#1e1b16' }}>{dish.name}</span>
+                      <ServingsStepper
+                        value={clampServings(createForm.dishServings?.[dish._id], clampServings(createForm.servings))}
+                        onChange={(n) =>
+                          setCreateForm((prev) => ({ ...prev, dishServings: { ...(prev.dishServings || {}), [dish._id]: n } }))
+                        }
+                      />
                       <span
                         style={{
                           fontSize: '0.64rem',
@@ -2489,7 +2637,7 @@ export default function ClientSelections() {
                                     color: dish.isPublished ? '#065f46' : '#6b7280',
                                   }}
                                 >
-                                  {dish.isPublished ? 'Active' : 'Inactive'}
+                                  {dish.isCustom ? 'Custom' : dish.isPublished ? 'Active' : 'Inactive'}
                                 </span>
                                 <span
                                   style={{

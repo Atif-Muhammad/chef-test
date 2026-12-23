@@ -41,6 +41,8 @@ export default function IngredientsEditor({
     if (onChange) onChange(updated);
   };
 
+  const keyCount = ingredients.filter((ing) => ing.isKey && ing.name?.trim()).length;
+
   return (
     <div
       className={`ingredients-editor ${className}`}
@@ -81,6 +83,11 @@ export default function IngredientsEditor({
           >
             <LockIcon size={12} color="#9a3412" /> All ingredient quantities (qtyPer2) are confidential to the chef and scaled automatically for shopping lists.
           </span>
+          <span style={{ display: 'block', fontSize: '0.68rem', color: keyCount ? '#2e3b12' : 'var(--color-text-muted, #716c62)', marginTop: '3px' }}>
+            {keyCount
+              ? `Key: clients see only the ${keyCount} ticked ingredient name${keyCount === 1 ? '' : 's'}. Allergens and shopping lists still use every line.`
+              : 'Key: tick the main ingredients clients should see. While none are ticked, clients see every ingredient name.'}
+          </span>
           {error && (
             <span style={{ fontSize: '0.72rem', color: 'var(--color-danger)', fontWeight: 600, display: 'block', marginTop: '4px' }}>
               {error}
@@ -118,13 +125,13 @@ export default function IngredientsEditor({
 
       {/* Table Headers & Rows in responsive scroll wrapper */}
       <div className="admin-table-scroll">
-        <div className="ingredients-table-track" style={{ minWidth: '320px' }}>
+        <div className="ingredients-table-track" style={{ minWidth: '380px' }}>
           {/* Table Headers */}
           <div
             className="ingredients-table-header"
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 85px 75px 30px',
+              gridTemplateColumns: '1fr 85px 75px 48px 30px',
               gap: '6px',
               padding: '5px 8px',
               backgroundColor: '#f6f3eb',
@@ -142,6 +149,12 @@ export default function IngredientsEditor({
             <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#4a453e' }}>
               Unit
             </span>
+            <span
+              style={{ fontSize: '0.68rem', fontWeight: 600, color: '#4a453e', textAlign: 'center' }}
+              title="Show as Key Ingredient: clients see only ticked names"
+            >
+              Key
+            </span>
             <span />
           </div>
 
@@ -155,7 +168,7 @@ export default function IngredientsEditor({
                   className="ingredients-table-row"
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1fr 85px 75px 30px',
+                    gridTemplateColumns: '1fr 85px 75px 48px 30px',
                     gap: '6px',
                     alignItems: 'center',
                   }}
@@ -215,6 +228,16 @@ export default function IngredientsEditor({
                     // Keep a legacy unit (e.g. from an older recipe or bulk import) selectable so it isn't silently dropped
                     options={(UNITS.includes(ing.unit) || !ing.unit ? UNITS : [ing.unit, ...UNITS]).map((u) => ({ value: u, label: u }))}
                   />
+
+                  <label style={{ display: 'flex', justifyContent: 'center', cursor: disabled ? 'default' : 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(ing.isKey)}
+                      disabled={disabled}
+                      onChange={(e) => handleFieldChange(idx, 'isKey', e.target.checked)}
+                      aria-label={`Show ${ing.name || 'this ingredient'} as a Key Ingredient`}
+                    />
+                  </label>
 
                   <div style={{ display: 'flex', justifyContent: 'center' }}>
                     <button

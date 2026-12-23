@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { isMenuSubmitted } from '../../utils/menuState';
+import { slotOf } from '../../utils/bookingWindow';
 import {
   WarningIcon,
   HerbIcon,
@@ -11,7 +13,26 @@ import {
 } from '../../components/shared/Icons';
 import { UtensilsCrossed } from 'lucide-react';
 import { formatArrivalWindow } from '../../utils/formatters';
+import { servingsSummary, dishServings as visitDishServings, clampServings, servingsText } from '../../utils/shopping';
 import { HomeSkeleton } from '../../components/skeletons';
+
+/**
+ * The same steps Chef Missy moves a booking through in admin: reserved (pending), the client's menu submitted,
+ * confirmed, ready. Each step is done only when the ones before it are.
+ */
+function menuJourney(visit) {
+  const hasMenu = isMenuSubmitted(visit);
+  let done = 1;
+  if (hasMenu) done = 2;
+  if (hasMenu && visit.status === 'confirmed') done = 3;
+  if (['ready', 'completed'].includes(visit.status)) done = 4;
+  return [
+    { short: 'Reserved', full: 'Date Reserved' },
+    { short: 'Submitted', full: 'Menu Submitted' },
+    { short: 'Confirmed', full: 'Menu Confirmed' },
+    { short: 'Ready', full: 'Meals Ready' },
+  ].map((step, i) => ({ ...step, active: i < done }));
+}
 
 export default function Home() {
   const { user } = useAuth();
@@ -123,7 +144,7 @@ export default function Home() {
         bg: '#f5f3ff',
         color: '#6d28d9',
         border: '#ddd6fe',
-        label: 'Prepared',
+        label: 'Ready',
       },
       pending: {
         bg: '#fffbeb',
@@ -438,7 +459,7 @@ export default function Home() {
 
                     <div className="user-upcoming-meta-row">
                       <span style={{ fontWeight: 600 }}>
-                        {upcomingVisit.guests || 2} Guests
+                        {servingsText(upcomingVisit)}
                         {upcomingVisit.adults || upcomingVisit.children ? (
                           <span style={{ fontWeight: 400, color: '#8c857b' }}>
                             {' '}({upcomingVisit.adults || 2} Adults{upcomingVisit.children ? `, ${upcomingVisit.children} Kids` : ''})
@@ -447,7 +468,7 @@ export default function Home() {
                       </span>
                       <span>&bull;</span>
                       <span style={{ color: 'var(--color-primary)', fontWeight: 500 }}>
-                        Window: {upcomingVisit.arrivalWindow?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                        Window: {slotOf(upcomingVisit.arrivalWindow)}
                         {/\d/.test(upcomingVisit.arrivalWindow || '') && (
                           <span style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #524d43)', marginLeft: '4px' }}>
                             ({formatArrivalWindow(upcomingVisit.arrivalWindow)})
@@ -607,7 +628,7 @@ export default function Home() {
                       <p style={{ fontSize: '0.78rem', color: '#92400e', margin: '0 0 10px', fontWeight: 500 }}>
                         No dishes selected yet for this scheduled appointment date.
                       </p>
-                      <Link to="/catalogue">
+                      <Link to={`/cart?visitId=${upcomingVisit._id}`}>
                         <button
                           style={{
                             padding: '6px 14px',
@@ -633,12 +654,7 @@ export default function Home() {
                     Menu Prep Journey
                   </span>
                   <div className="user-upcoming-journey-track">
-                    {[
-                      { short: 'Planned', full: '1. Menu Planned', active: Boolean(upcomingVisit.dishes?.length) },
-                      { short: 'Confirmed', full: '2. Confirmed Date', active: ['confirmed', 'ready', 'completed'].includes(upcomingVisit.status) },
-                      { short: 'Sourcing', full: '3. Grocery Sourcing', active: ['ready', 'completed'].includes(upcomingVisit.status) || Boolean(upcomingVisit.shoppingListShared) },
-                      { short: 'Ready', full: '4. Ready / Prepared', active: upcomingVisit.status === 'completed' || Boolean(visitDateInfo?.isToday) },
-                    ].map((st, i) => (
+                    {menuJourney(upcomingVisit).map((st, i) => (
                       <div key={i} className="user-upcoming-journey-node">
                         <div
                           className="user-upcoming-journey-bar"
@@ -653,7 +669,7 @@ export default function Home() {
                             fontWeight: st.active ? 700 : 500,
                           }}
                         >
-                          <span className="user-journey-label-full">{st.full}</span>
+                          <span className="user-journey-label-full">{i + 1}. {st.full}</span>
                           <span className="user-journey-label-short">{i + 1}. {st.short}</span>
                         </span>
                       </div>
@@ -677,11 +693,13 @@ export default function Home() {
                       </button>
                     </Link>
                   ) : (
-                    <Link to="/cart">
-                      <button type="button" className="user-upcoming-btn-secondary">
-                        Edit Menu
-                      </button>
-                    </Link>
+                    !isMenuSubmitted(upcomingVisit) && (
+                      <Link to={`/cart?visitId=${upcomingVisit._id}`}>
+                        <button type="button" className="user-upcoming-btn-secondary">
+                          Choose Dishes
+                        </button>
+                      </Link>
+                    )
                   )}
                 </div>
               </div>

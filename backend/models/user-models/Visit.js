@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { applyRecordedDishes } = require('../../utils/recordedDishes');
+const { newBookingNumber } = require('../../utils/bookingNumber');
 
 const VisitDishSchema = new mongoose.Schema(
   {
@@ -13,6 +15,25 @@ const VisitDishSchema = new mongoose.Schema(
       enum: ['main', 'side', 'soup', 'dessert', 'kids', 'starter'],
       default: 'main',
     },
+    // Servings for this dish alone (2-6). Each dish is scaled separately before the shopping list combines them.
+    servings: {
+      type: Number,
+      min: 2,
+      max: 6,
+      default: 2,
+    },
+    // Dish name as recorded on this booking (filled on save)
+    dishName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    // Allergens for this booking only, e.g. after swapping an ingredient. null = use the dish's own.
+    allergens: {
+      type: [String],
+      default: null,
+    },
+    // Chef's private note, never sent to clients
     customNotes: {
       type: String,
       default: '',
@@ -37,14 +58,33 @@ const ShoppingItemSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    // 0 with a unit such as "to taste" means no measured amount
     quantity: {
       type: Number,
       required: true,
+      min: 0,
     },
     unit: {
       type: String,
-      required: true,
+      default: '',
       trim: true,
+    },
+    // Shown in brackets after the amount, e.g. "≈450 g" for "3 onions" or "400 g" for "1 tin"
+    packInfo: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    // Client shopping list section (see services/shared/shoppingGroups.js)
+    group: {
+      type: String,
+      default: 'Liquids & Dry Goods',
+      trim: true,
+    },
+    // Staples listed separately under Pantry Essentials
+    isPantry: {
+      type: Boolean,
+      default: false,
     },
     substitution: {
       type: String,
@@ -59,12 +99,24 @@ const ShoppingItemSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    // The menu changed after the chef edited this line by hand: she should check the amount
+    needsCheck: {
+      type: Boolean,
+      default: false,
+    },
   },
   { _id: true }
 );
 
 const VisitSchema = new mongoose.Schema(
   {
+    // Short reference clients and Chef Missy can quote, e.g. K7M2QX (given on first save)
+    bookingNumber: {
+      type: String,
+      unique: true,
+      sparse: true,
+      immutable: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -145,16 +197,64 @@ const VisitSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Optional shopping service: Chef Missy buys the ingredients for an extra AED 50
+    shoppingRequested: {
+      type: Boolean,
+      default: false,
+    },
+    // Client requests to change a submitted menu; Chef Missy marks them resolved
+    changeRequests: {
+      type: [
+        {
+          // 'change' = free text; 'date' = asks for another date (preferredDate + Morning/Afternoon, message = note)
+          kind: { type: String, enum: ['change', 'date'], default: 'change' },
+          message: { type: String, default: '', trim: true, maxlength: 500 },
+          preferredDate: { type: Date, default: null },
+          preferredSlot: { type: String, enum: ['', 'Morning', 'Afternoon'], default: '' },
+          outcome: { type: String, enum: ['', 'accepted', 'declined'], default: '' },
+          reply: { type: String, default: '', trim: true, maxlength: 300 },
+          status: { type: String, enum: ['open', 'resolved'], default: 'open' },
+          createdAt: { type: Date, default: Date.now },
+          resolvedAt: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
     scheduledByAdmin: {
       type: Boolean,
       default: false,
+    },
+    // When the client submitted their menu; after that only Chef Missy changes it
+    submittedAt: {
+      type: Date,
+      default: null,
     },
     reminderSent: {
       type: Boolean,
       default: false,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toObject: { transform: applyRecordedDishes },
+    toJSON: { transform: applyRecordedDishes },
+  }
 );
+
+VisitSchema.pre('save', async function giveBookingNumber() {
+  if (!this.bookingNumber) this.bookingNumber = await newBookingNumber((bookingNumber) => this.constructor.exists({ bookingNumber }));
+});
+
+// Record the name of every dish that doesn't have one yet
+VisitSchema.pre('save', async function recordDishNames() {
+  const missing = (this.dishes || []).filter((d) => d.dishId && !d.dishName);
+  if (!missing.length) return;
+  const idOf = (d) => String(d.dishId._id || d.dishId);
+  const found = await mongoose.model('Dish').find({ _id: { $in: missing.map(idOf) } }).select('name').lean();
+  const names = new Map(found.map((d) => [String(d._id), d.name]));
+  missing.forEach((d) => {
+    d.dishName = names.get(idOf(d)) || '';
+  });
+});
 
 module.exports = mongoose.model('Visit', VisitSchema);

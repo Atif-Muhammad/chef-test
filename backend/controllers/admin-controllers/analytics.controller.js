@@ -46,7 +46,7 @@ exports.getStats = async (req, res, next) => {
       completedVisitsCount,
       distinctDietaryTags,
     ] = await Promise.all([
-      Dish.countDocuments(),
+      Dish.countDocuments({ isCustom: { $ne: true } }),
       Dish.countDocuments({ isPublished: true }),
       Category.countDocuments(),
       Ingredient.countDocuments(),
@@ -220,7 +220,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       clientsWithDietary,
       distinctDietaryTags,
     ] = await Promise.all([
-      Dish.countDocuments(),
+      Dish.countDocuments({ isCustom: { $ne: true } }),
       Dish.countDocuments({ isPublished: true }),
       Category.countDocuments(),
       Ingredient.countDocuments(),

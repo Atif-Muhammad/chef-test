@@ -65,7 +65,9 @@ router.post('/visits', client, selectionController.createVisitSelection);
 router.get('/visits/history', client, selectionController.getVisitHistory);
 router.get('/visits/by-date', client, selectionController.getVisitByDate);
 router.get('/visits/:id', client, selectionController.getVisitById);
-router.patch('/visits/:id/cancel', client, selectionController.cancelVisitSelection);
+router.post('/visits/:id/change-request', client, selectionController.requestVisitChange);
+router.post('/visits/:id/date-request', client, selectionController.requestNewDate);
+router.get('/booking-config', client, selectionController.getBookingConfig);
 
 // Favourites
 router.get('/favourites', client, favouriteController.getFavourites);

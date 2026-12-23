@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../context/AuthContext';
 import {
   ShieldCheck,
@@ -21,10 +22,10 @@ import {
   Users,
 } from 'lucide-react';
 
-// Public contact links shown in the footer.
-// TODO before launch: replace these placeholders with the client's approved WhatsApp number and Instagram page.
+// Public contact links shown in the footer. WhatsApp comes from Chef Missy's Booking settings (admin, Client
+// Selections) and is hidden until she saves a number.
+// TODO before launch: confirm the Instagram page with the client.
 const CONTACT_LINKS = {
-  whatsapp: 'https://wa.me/971500000000',
   instagram: 'https://www.instagram.com/privatechefmissy',
 };
 
@@ -37,6 +38,7 @@ const InstagramIcon = ({ size = 16 }) => (
 );
 
 export default function PublicWebsite() {
+  const whatsappHref = useQuery({ queryKey: ['/auth/config'], staleTime: Infinity }).data?.whatsappLink || '';
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
@@ -1979,10 +1981,12 @@ export default function PublicWebsite() {
 
           {/* Contact */}
           <div className="footer-contact-row">
-            <a href={CONTACT_LINKS.whatsapp} target="_blank" rel="noopener noreferrer" className="footer-contact-link">
-              <MessageCircle size={16} strokeWidth={1.8} />
-              <span>WhatsApp</span>
-            </a>
+            {whatsappHref && (
+              <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="footer-contact-link">
+                <MessageCircle size={16} strokeWidth={1.8} />
+                <span>WhatsApp</span>
+              </a>
+            )}
             <a href={CONTACT_LINKS.instagram} target="_blank" rel="noopener noreferrer" className="footer-contact-link">
               <InstagramIcon size={16} />
               <span>Instagram</span>

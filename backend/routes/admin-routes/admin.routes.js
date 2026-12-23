@@ -63,12 +63,16 @@ router.delete('/allergens/:id', admin, allergenController.deleteAllergen);
 router.get('/visits', admin, clientController.getAllVisits);
 router.post('/visits/schedule', admin, clientController.scheduleVisitForClient);
 router.patch('/visits/:id/status', admin, clientController.updateVisitStatus);
-router.put('/visits/:id/adjust-recipes', admin, clientController.adjustVisitRecipes);
+router.get('/visits/:id/menu', admin, clientController.getVisitMenu);
+router.put('/visits/:id/menu', admin, clientController.adjustVisitRecipes);
 router.get('/visits/:id/shopping-list', admin, shoppingListController.getVisitShoppingList);
 router.patch('/visits/:id/shopping-list', admin, shoppingListController.updateVisitShoppingList);
 router.post('/visits/:id/shopping-list/regenerate', admin, shoppingListController.regenerateVisitShoppingList);
 router.post('/visits/:id/shopping-list/copy', admin, shoppingListController.copyShoppingListFromVisit);
 router.post('/visits/:id/shopping-list/share', admin, clientController.shareShoppingListWithClient);
+router.post('/visits/:id/confirm-and-share', admin, clientController.confirmAndShareVisit);
+router.patch('/visits/:id/change-requests/:requestId', admin, clientController.updateChangeRequest);
+router.post('/visits/:id/change-requests/:requestId/decision', admin, clientController.decideDateRequest);
 router.post('/shopping-list/multi', admin, shoppingListController.getCombinedMultiVisitShoppingList);
 
 // Client allergy profiles & client management (PRD § 32)
@@ -97,6 +101,7 @@ router.post('/upload-multiple', admin, upload.array('photos', 3), (req, res) => 
 router.get('/settings', admin, settingsController.getSettings);
 router.put('/settings/profile', admin, settingsController.updateAdminProfile);
 router.post('/settings/test-email', admin, settingsController.sendTestEmail);
+router.put('/settings/booking', admin, settingsController.updateBookingSettings);
 
 // Analytics & Dashboard aggregations
 router.get('/analytics/stats', admin, analyticsController.getStats);

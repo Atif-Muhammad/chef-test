@@ -11,7 +11,9 @@ const {
   setAuthCookies,
   clearAuthCookie,
 } = require('../../middleware/auth.middleware');
-const { sendVerificationCodeEmail, emailEnabled } = require('../../services/shared/email.service');
+const { sendVerificationCodeEmail, sendAdminDietaryUpdate, emailEnabled } = require('../../services/shared/email.service');
+const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
+const { getAppSettings, whatsappLink } = require('../../services/shared/appSettings.service');
 const { issueCode, checkCode, discardCode } = require('../../services/shared/verificationCode.service');
 
 const normalizeEmail = (email) => String(email || '').toLowerCase().trim();
@@ -36,7 +38,15 @@ async function emailCode(email, name, purpose) {
 const EMAIL_UNAVAILABLE = 'Email is not available right now. Please contact Chef Missy for help with your account.';
 
 // Tells the sign-up / forgot-password pages whether the email code steps are active
-exports.getAuthConfig = (req, res) => res.json({ emailVerification: emailEnabled });
+// Public config: whether email codes are on, and Chef Missy's WhatsApp link (Booking settings) for the website footer
+exports.getAuthConfig = async (req, res, next) => {
+  try {
+    const { whatsappNumber } = await getAppSettings();
+    return res.json({ emailVerification: emailEnabled, whatsappLink: whatsappLink(whatsappNumber) });
+  } catch (err) {
+    next(err);
+  }
+};
 
 exports.sendSignupCode = async (req, res, next) => {
   try {
@@ -101,6 +111,10 @@ exports.register = async (req, res, next) => {
       allergies: Array.isArray(allergies) ? allergies : [],
       role_client: true,
     });
+
+    // Allergies declared at sign-up reach Chef Missy the same way as later profile changes
+    const allergyDiff = listDiff([], user.allergies);
+    if (allergyDiff) await alertDietaryUpdate(user, allergyDiff, null);
 
     const accessToken = signAccessToken(user, 'client');
     const refreshToken = signRefreshToken(user, 'client');
@@ -296,6 +310,28 @@ exports.getMe = (req, res) => {
   return res.json({ user: req.user });
 };
 
+// Email + in-app alert to Chef Missy, linked to the client profile. Failures are logged, never block the client.
+function alertDietaryUpdate(user, allergies, preferences) {
+  return Promise.all([
+    sendAdminDietaryUpdate({ client: user, allergies, preferences }).catch((err) =>
+      console.error('[EMAIL ERROR] Failed to send allergy update email:', err.message)
+    ),
+    createNotification(notiTemplates.adminDietaryUpdate({ client: user, allergies, preferences })).catch((err) =>
+      console.error('[NOTIFICATION ERROR] Failed to create allergy update notification:', err.message)
+    ),
+  ]);
+}
+
+// Case-insensitive added/removed between two lists; null when nothing changed
+function listDiff(before = [], after = []) {
+  const key = (v) => String(v).trim().toLowerCase();
+  const was = new Map(before.map((v) => [key(v), String(v).trim()]));
+  const now = new Map((after || []).map((v) => [key(v), String(v).trim()]));
+  const added = [...now.keys()].filter((k) => !was.has(k)).map((k) => now.get(k));
+  const removed = [...was.keys()].filter((k) => !now.has(k)).map((k) => was.get(k));
+  return added.length || removed.length ? { added, removed } : null;
+}
+
 exports.updateProfile = async (req, res, next) => {
   try {
     const {
@@ -315,6 +351,8 @@ exports.updateProfile = async (req, res, next) => {
     } = req.body;
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found.' });
+    const allergiesBefore = [...(user.allergies || [])];
+    const preferencesBefore = [...(user.dietaryPreferences || [])];
 
     if (name !== undefined) user.name = name.trim();
     if (photoUrl !== undefined) user.photoUrl = photoUrl.trim();
@@ -331,6 +369,11 @@ exports.updateProfile = async (req, res, next) => {
     if (specialRequests !== undefined) user.specialRequests = specialRequests.trim();
 
     await user.save();
+
+    // Tell Chef Missy when allergies or dietary preferences changed (email + in-app alert, linked to the profile)
+    const allergyDiff = listDiff(allergiesBefore, user.allergies);
+    const preferenceDiff = listDiff(preferencesBefore, user.dietaryPreferences);
+    if (allergyDiff || preferenceDiff) await alertDietaryUpdate(user, allergyDiff, preferenceDiff);
 
     return res.json({
       user: {

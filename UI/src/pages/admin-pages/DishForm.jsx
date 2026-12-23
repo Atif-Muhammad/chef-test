@@ -31,6 +31,7 @@ export default function DishForm() {
     isPublished: true,
     isKidsMeal: false,
     suitableForAges1to5: false,
+    ageGroups: [],
     cuisineTags: [],
     dietaryTags: [],
     nutritionalHighlights: [],
@@ -97,6 +98,7 @@ export default function DishForm() {
       isPublished: d.isPublished !== false,
       isKidsMeal: Boolean(d.isKidsMeal || d.suitableForAges1to5),
       suitableForAges1to5: Boolean(d.suitableForAges1to5 || d.isKidsMeal),
+      ageGroups: Array.isArray(d.ageGroups) ? d.ageGroups : [],
       cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : [],
       dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : [],
       nutritionalHighlights: Array.isArray(d.nutritionalHighlights) ? d.nutritionalHighlights : [],
@@ -337,6 +339,7 @@ export default function DishForm() {
         isPublished: formData.isPublished !== false,
         isKidsMeal: Boolean(formData.isKidsMeal || formData.suitableForAges1to5),
         suitableForAges1to5: Boolean(formData.suitableForAges1to5 || formData.isKidsMeal),
+        ageGroups: Array.isArray(formData.ageGroups) ? formData.ageGroups : [],
         cuisineTags: Array.isArray(formData.cuisineTags) ? formData.cuisineTags : [],
         dietaryTags: Array.isArray(formData.dietaryTags) ? formData.dietaryTags : [],
         nutritionalHighlights: Array.isArray(formData.nutritionalHighlights) ? formData.nutritionalHighlights : [],
@@ -354,6 +357,7 @@ export default function DishForm() {
             name: ing.name.trim(),
             qtyPer2: parseFloat(ing.qtyPer2) || 0,
             unit: ing.unit.trim(),
+            isKey: Boolean(ing.isKey),
           })),
       };
 

@@ -25,9 +25,10 @@ function serializeDish(dish, isAdmin = false) {
   }
 
   PRIVATE_FIELDS.forEach((field) => delete dishObj[field]);
-  dishObj.ingredients = Array.isArray(dishObj.ingredients)
-    ? dishObj.ingredients.map((ing) => ({ name: ing.name }))
-    : [];
+  // Key Ingredients: only the lines the chef ticked; all names while she has ticked none
+  const allIngredients = Array.isArray(dishObj.ingredients) ? dishObj.ingredients : [];
+  const keyOnly = allIngredients.filter((ing) => ing && ing.isKey);
+  dishObj.ingredients = (keyOnly.length ? keyOnly : allIngredients).map((ing) => ({ name: ing.name }));
 
   return dishObj;
 }

@@ -44,6 +44,15 @@ const cases = [
   ['PUT', '/api/profile', ['client']],
   ['GET', '/api/notifications', ['admin', 'client']],
   ['GET', '/api/dishes', ['anon', 'admin', 'client']],
+  ['GET', '/api/booking-config', ['client']],
+  ['POST', `/api/visits/${id}/date-request`, ['client']],
+  ['POST', `/api/admin/visits/${id}/change-requests/${id}/decision`, ['admin']],
+  ['GET', `/api/admin/visits/${id}/menu`, ['admin']],
+  ['PUT', `/api/admin/visits/${id}/menu`, ['admin']],
+  ['POST', `/api/visits/${id}/change-request`, ['client']],
+  ['POST', `/api/admin/visits/${id}/confirm-and-share`, ['admin']],
+  ['PATCH', `/api/admin/visits/${id}/change-requests/${id}`, ['admin']],
+  ['PUT', '/api/admin/settings/booking', ['admin']],
 ];
 
 const server = app.listen(0, async () => {

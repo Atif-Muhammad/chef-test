@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
+import { showAlert } from '../../utils/dialogs';
 import Card from '../../components/shared/Card';
 import Button from '../../components/shared/Button';
 import FormInput from '../../components/shared/FormInput';
@@ -63,7 +64,7 @@ export default function ManageCategories() {
       setEditingId(null);
       setFormDialogOpen(false);
     } catch (err) {
-      alert(`Save error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Save error: ${err.response?.data?.message || err.message}`);
     }
   };
 
@@ -84,7 +85,7 @@ export default function ManageCategories() {
       await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
     } catch (err) {
-      alert(`Delete error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Delete error: ${err.response?.data?.message || err.message}`);
     }
   };
 

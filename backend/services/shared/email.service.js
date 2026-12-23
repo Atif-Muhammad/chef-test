@@ -2,6 +2,7 @@ const nodemailer = require('nodemailer');
 const env = require('../../config/env');
 const emailTemplates = require('../../utils/emailTemplates');
 const Admin = require('../../models/admin-models/Admin');
+const adminAlerts = require('../../utils/emailTemplates/adminAlerts.template');
 
 const smtpConfigured = Boolean(env.SMTP_USER && env.SMTP_PASS);
 if (!smtpConfigured) {
@@ -49,30 +50,51 @@ function send(to, { subject, text }) {
   return getTransporter().sendMail({ from: env.EMAIL_FROM, to, subject, text });
 }
 
+// Every email about a booking ends with its number; Chef Missy's also have it in the subject
+const withBooking = (message, visit) =>
+  visit?.bookingNumber ? { ...message, text: `${message.text}\n\nBooking number: ${visit.bookingNumber}` } : message;
+const withBookingSubject = (message, visit) =>
+  visit?.bookingNumber ? { ...withBooking(message, visit), subject: `${message.subject} (${visit.bookingNumber})` } : message;
+
 const sendVerificationCodeEmail = (email, name, code, purpose) =>
   send(email, emailTemplates.verificationCode({ name, code, purpose }));
 
 const sendSubmissionConfirmation = (user, visit, dishes) =>
-  send(user.email, emailTemplates.orderSubmission({ user, visit, dishes }));
+  send(user.email, withBooking(emailTemplates.orderSubmission({ user, visit, dishes }), visit));
 
 // Alerts every admin account about a newly submitted menu
 async function sendAdminNewOrderAlert(client, visit, dishes) {
   const admins = await Admin.find().select('email');
   const recipients = admins.map((a) => a.email).filter(Boolean);
   if (recipients.length === 0) return null;
-  return send(recipients.join(', '), emailTemplates.adminNewOrderAlert({ client, visit, dishes }));
+  return send(recipients.join(', '), withBookingSubject(emailTemplates.adminNewOrderAlert({ client, visit, dishes }), visit));
 }
 
-const sendVisitReminder = (user, visit) => send(user.email, emailTemplates.visitReminder({ user, visit }));
+// One alert email to every admin account (logged instead of sent while SMTP is not set up)
+async function sendAdminEmail(message) {
+  const admins = await Admin.find().select('email');
+  const recipients = admins.map((x) => x.email).filter(Boolean);
+  if (recipients.length === 0) return null;
+  return send(recipients.join(', '), message);
+}
+const sendAdminMenuChanged = (data) => sendAdminEmail(withBookingSubject(adminAlerts.menuChanged(data), data.visit));
+const sendAdminDateRequest = (data) => sendAdminEmail(withBookingSubject(adminAlerts.dateRequest(data), data.visit));
+const sendAdminChangeRequest = (data) => sendAdminEmail(withBookingSubject(adminAlerts.changeRequest(data), data.visit));
+const sendAdminDietaryUpdate = (data) => sendAdminEmail(adminAlerts.dietaryUpdate(data));
 
-const sendVisitStatusUpdateEmail = (user, visit, updateType) =>
-  send(user.email, emailTemplates.visitStatusUpdate({ user, visit, updateType }));
+const sendVisitReminder = (user, visit) => send(user.email, withBooking(emailTemplates.visitReminder({ user, visit }), visit));
+
+const sendVisitStatusUpdateEmail = (user, visit, updateType, extra = {}) =>
+  send(user.email, withBooking(emailTemplates.visitStatusUpdate({ user, visit, updateType, ...extra }), visit));
 
 const sendShoppingListSharedEmail = (user, visit, shoppingList) =>
-  send(user.email, emailTemplates.shoppingListShared({ user, visit, shoppingList }));
+  send(user.email, withBooking(emailTemplates.shoppingListShared({ user, visit, shoppingList }), visit));
+
+const sendConfirmedAndSharedEmail = (user, visit, shoppingList) =>
+  send(user.email, withBooking(emailTemplates.confirmedAndShared({ user, visit, shoppingList }), visit));
 
 const sendIncompleteAppointmentInvitation = (user, visit, missingItems = []) =>
-  send(user.email, emailTemplates.incompleteAppointment({ user, visit, missingItems }));
+  send(user.email, withBooking(emailTemplates.incompleteAppointment({ user, visit, missingItems }), visit));
 
 module.exports = {
   // false until SMTP_USER/SMTP_PASS are set: email-dependent steps (sign-up codes, reset codes) are then
@@ -81,8 +103,13 @@ module.exports = {
   sendVerificationCodeEmail,
   sendSubmissionConfirmation,
   sendAdminNewOrderAlert,
+  sendAdminMenuChanged,
+  sendAdminChangeRequest,
+  sendAdminDateRequest,
+  sendAdminDietaryUpdate,
   sendVisitReminder,
   sendVisitStatusUpdateEmail,
   sendShoppingListSharedEmail,
+  sendConfirmedAndSharedEmail,
   sendIncompleteAppointmentInvitation,
 };

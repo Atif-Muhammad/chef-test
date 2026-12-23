@@ -15,12 +15,19 @@ import {
   Search,
   CheckCircle,
   Loader2,
-  Heart,
-} from 'lucide-react';
+  Heart, ChevronUp, Lock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
 import CustomDatePicker from '../../components/shared/CustomDatePicker';
-import { isSlotBookable, earliestBookableDate, SLOT_LABEL } from '../../utils/bookingWindow';
+import ServingsStepper from '../../components/shared/ServingsStepper';
+import { ageLabel, matchesAgeFilter } from '../../utils/ageGroups';
+import AgeFilterChips from '../../components/user-components/AgeFilterChips';
+import { isMenuSubmitted } from '../../utils/menuState';
+import RequestNewDate from '../../components/user-components/RequestNewDate';
+import DateRequestGate from '../../components/user-components/DateRequestGate';
+import { SERVINGS_NOTE, clampServings, dishServings as visitDishServings, servingsSummary, servingsText } from '../../utils/shopping';
+import { isSlotBookable, earliestBookableDate, slotOf, SLOT_LABEL } from '../../utils/bookingWindow';
 import KeyIngredients, { STORAGE_MESSAGE } from '../../components/user-components/KeyIngredients';
 import {
   formatLocalDate,
@@ -30,19 +37,57 @@ import {
   parseTo24Time,
 } from '../../utils/formatters';
 
+/** A value Chef Missy set: readable, but not an input. */
+function LockedField({ children }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        minHeight: '36px',
+        padding: '6px 10px',
+        boxSizing: 'border-box',
+        borderRadius: '4px',
+        border: '1px solid var(--color-border, #ece7de)',
+        backgroundColor: '#f3efe7',
+        fontSize: '0.82rem',
+        fontWeight: 600,
+        color: '#1a1814',
+      }}
+    >
+      <Lock size={13} color="#595043" aria-hidden="true" style={{ flexShrink: 0 }} />
+      <span>{children}</span>
+    </div>
+  );
+}
+
 export default function SelectionCart() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const visitIdParam = searchParams.get('visitId');
   const dateParam = searchParams.get('date');
-  const { user, loading: authLoading, cart, addToCart, removeFromCart, updateCartDetails, clearCart } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    cart,
+    addToCart,
+    removeFromCart,
+    updateCartDetails,
+    clearCart,
+    getDishServings,
+    setDishServings,
+    setStartingServings,
+  } = useAuth();
 
   const todayStr = toDateInputValue(new Date()) || new Date().toISOString().split('T')[0];
 
   // Steps: 1: Plan Your Menu, 2: Select Dishes, 3: Review Menu Plan, 4: Menu Confirmed
   const [activeStep, setActiveStep] = useState(cart.visitDate ? 2 : 1);
   const [activeCat, setActiveCat] = useState('all');
+  const [dockOpen, setDockOpen] = useState(false); // small screens: selected-dishes list opened from the bottom bar
+  const [selectedAges, setSelectedAges] = useState([]); // Kids tab age filter; empty = All Ages
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [datePastError, setDatePastError] = useState('');
@@ -60,6 +105,10 @@ export default function SelectionCart() {
 
   // Favourites: heart on each card + a Favourites tab, so saved dishes are easy to reuse when planning
   const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
+  // Booking-requests switch (admin setting) and the client's reserved dates
+  const bookingConfigQuery = useQuery({ queryKey: ['/booking-config'], enabled: !!user });
+  const historyQuery = useQuery({ queryKey: ['/visits/history'], enabled: !!user });
+  const bookingConfig = bookingConfigQuery.data;
   const favouriteIds = new Set((favouritesQuery.data?.favourites || []).map((d) => d._id));
   const toggleFavMutation = useMutation({
     mutationFn: ({ dishId, exists }) => (exists ? api.delete(`/favourites/${dishId}`) : api.post(`/favourites/${dishId}`)),
@@ -90,8 +139,7 @@ export default function SelectionCart() {
 
   // Visit preference (Morning or Afternoon - no clock hours)
   const getInitialPreference = () => {
-    const raw = (cart.arrivalWindow || cart.visitPreference || '').toLowerCase();
-    return raw.includes('afternoon') ? 'Afternoon' : 'Morning';
+    return slotOf(cart.arrivalWindow || cart.visitPreference);
   };
   const [visitPreference, setVisitPreference] = useState(getInitialPreference());
   const [timeslotChosenByUser, setTimeslotChosenByUser] = useState(Boolean(cart.arrivalWindow || cart.visitPreference));
@@ -105,7 +153,7 @@ export default function SelectionCart() {
 
   // Dynamic date-based appointment fetch and prefill
   const fetchVisitForDate = async (targetDate, fallbackVisitId = null) => {
-    if (!targetDate) {
+    if (!targetDate && !fallbackVisitId) {
       setLinkedVisit(null);
       setIsPartialVisit(false);
       setDatePastError('');
@@ -113,7 +161,7 @@ export default function SelectionCart() {
     }
 
     // Block back dates
-    if (targetDate < todayStr) {
+    if (targetDate && targetDate < todayStr) {
       setDatePastError('This date is in the past. Back dates are blocked — please select an upcoming date.');
       setLinkedVisit(null);
       setIsPartialVisit(false);
@@ -127,14 +175,14 @@ export default function SelectionCart() {
       let partialFlag = false;
 
       // 1. Primary lookup by date (imperative fetchQuery: prefills the cart once per date pick, no background refetch)
-      const byDate = await queryClient.fetchQuery({ queryKey: ['/visits/by-date', { date: targetDate }] });
+      const byDate = targetDate ? await queryClient.fetchQuery({ queryKey: ['/visits/by-date', { date: targetDate }] }) : null;
       if (byDate?.visit) {
         v = byDate.visit;
         partialFlag = byDate.isPartial;
       } else if (fallbackVisitId) {
         // Fallback lookup by visitId if deep link provided
         const byId = await queryClient.fetchQuery({ queryKey: [`/visits/${fallbackVisitId}`] });
-        if (byId?.visit) {
+        if (byId?.visit && byId.visit.status !== 'cancelled') {
           v = byId.visit;
           const hasDishes = Array.isArray(v.dishes) && v.dishes.length > 0;
           const hasWindow = Boolean(
@@ -157,6 +205,18 @@ export default function SelectionCart() {
         }
 
         setLinkedVisit(v);
+
+        // Already submitted: only the final step. A leftover copy of this same menu is dropped from the draft;
+        // any other draft is left alone, it may be for another date.
+        if (isMenuSubmitted(v)) {
+          setIsPartialVisit(false);
+          setConfirmedVisit(v);
+          const sent = new Set(v.dishes.map((d) => String(d.dishId?._id || d.dishId)));
+          if (cart.visitDate === vDateStr && cart.dishes.every((d) => sent.has(String(d._id)))) clearCart();
+          else if (cart.visitDate === vDateStr) updateCartDetails({ visitDate: '', arrivalWindow: '' });
+          setActiveStep(4);
+          return;
+        }
         setIsPartialVisit(partialFlag);
 
         const hasAdminWindow = Boolean(
@@ -166,7 +226,7 @@ export default function SelectionCart() {
           v.arrivalWindow.trim().length > 0
         );
 
-        const pref = v.arrivalWindow?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning';
+        const pref = slotOf(v.arrivalWindow);
         setVisitPreference(pref);
         if (hasAdminWindow) {
           setTimeslotChosenByUser(true);
@@ -179,15 +239,21 @@ export default function SelectionCart() {
         if (Array.isArray(v.dishes) && v.dishes.length > 0) {
           visitDishes = v.dishes
             .map((item) => (typeof item.dishId === 'object' ? item.dishId : null))
-            .filter(Boolean);
+            .filter((dish) => dish?._id);
         }
+
+        // Per-dish servings saved on the booking come back into the planner
+        const savedServings = {};
+        (v.dishes || []).forEach((item) => {
+          const id = typeof item.dishId === 'object' ? item.dishId?._id : item.dishId;
+          if (id) savedServings[id] = clampServings(visitDishServings(item, v));
+        });
 
         updateCartDetails({
           visitDate: vDateStr,
-          startTime: sTime,
-          endTime: eTime,
           arrivalWindow: hasAdminWindow ? v.arrivalWindow : '',
-          guests: v.guests || (v.adults || 2) + (v.children || 0),
+          guests: clampServings(v.guests),
+          ...(visitDishes.length > 0 ? { dishServings: savedServings, shoppingRequested: Boolean(v.shoppingRequested) } : {}),
           adults: v.adults || 2,
           children: v.children || 0,
           childrenAges: v.childrenAges || '',
@@ -203,7 +269,11 @@ export default function SelectionCart() {
         // No appointment on this date: clear prefilled linked visit & partial status
         setLinkedVisit(null);
         setIsPartialVisit(false);
-        updateCartDetails({ visitDate: targetDate });
+        // Morning may already be too close on the first bookable day: select the time that is still open
+        const other = visitPreference === 'Morning' ? 'Afternoon' : 'Morning';
+        const switchSlot = !isSlotBookable(targetDate, visitPreference) && isSlotBookable(targetDate, other);
+        if (switchSlot) setVisitPreference(other);
+        updateCartDetails({ visitDate: targetDate, ...(switchSlot ? { arrivalWindow: other, visitPreference: other } : {}) });
       }
     } catch (err) {
       console.error('Failed to load menu for date:', err);
@@ -215,12 +285,14 @@ export default function SelectionCart() {
   };
 
   // Initial load effect
+  const [initialLookupDone, setInitialLookupDone] = useState(false);
   useEffect(() => {
     if (authLoading || !user) return;
-    const initialDate = dateParam || cart.visitDate || '';
-    if (initialDate || visitIdParam) {
-      fetchVisitForDate(initialDate, visitIdParam);
-    }
+    // An invitation link decides on its own; only without one does the draft's date count
+    const initialDate = dateParam || (visitIdParam ? '' : cart.visitDate) || '';
+    Promise.resolve(initialDate || visitIdParam ? fetchVisitForDate(initialDate, visitIdParam) : null).finally(() =>
+      setInitialLookupDone(true)
+    );
   }, [user, authLoading, dateParam, visitIdParam]);
 
   const totalDishes = cart.dishes.length;
@@ -249,7 +321,8 @@ export default function SelectionCart() {
       dish.name?.toLowerCase().includes(search.toLowerCase()) ||
       dish.description?.toLowerCase().includes(search.toLowerCase()) ||
       dish.cuisineTags?.some((t) => t.toLowerCase().includes(search.toLowerCase()));
-    return matchesCat && matchesSearch;
+    const matchesAge = activeCat !== 'kids' || matchesAgeFilter(dish, selectedAges);
+    return matchesCat && matchesSearch && matchesAge;
   });
 
   // Allergen Conflict Analysis
@@ -296,9 +369,69 @@ export default function SelectionCart() {
   const isDishesMissing = Boolean(linkedVisit && isPartialVisit && cart.dishes.length === 0);
   const hasMissingDetails = Boolean(linkedVisit && isPartialVisit && (isDateMissing || isTimeslotMissing || isDishesMissing));
 
+  // While Chef Missy has date requests switched off, a client can only plan on a date she reserved
+  const requestsOff = Boolean(bookingConfig && !bookingConfig.allowDateRequests);
+  const dateLocked = requestsOff && !linkedVisit;
+  // Date and time belong to Chef Missy: shown, not editable (the server keeps them too)
+  const reservationLocked = Boolean(linkedVisit && (linkedVisit.scheduledByAdmin || requestsOff));
+  const reservedVisits = (historyQuery.data?.visits || [])
+    .filter((v) => ['pending', 'confirmed', 'ready'].includes(v.status) && toDateInputValue(v.visitDate) >= todayStr)
+    .sort((a, b) => new Date(a.visitDate) - new Date(b.visitDate));
+  const dateLockedMessage = 'Please choose a date Chef Missy reserved for you, or contact her to arrange one.';
+
+  // What "Plan Your Menu" opens without a link: the reservation still waiting for a menu, otherwise the menu
+  // already submitted. With date requests on, a draft the client is working on comes first.
+  const hasDraft = cart.dishes.length > 0 || Boolean(cart.visitDate);
+  const [autoPicked, setAutoPicked] = useState(false);
+  const autoPickDue = Boolean(user && bookingConfig && !linkedVisit && !autoPicked && (requestsOff || !hasDraft));
+  const waitingReservations = reservedVisits.filter((v) => !isMenuSubmitted(v));
+  const pickReservation = (v) => {
+    setError('');
+    setActiveStep(1);
+    return fetchVisitForDate(toDateInputValue(v.visitDate), v._id);
+  };
+  useEffect(() => {
+    if (!autoPickDue || !initialLookupDone || !historyQuery.data) return;
+    setAutoPicked(true);
+    const submitted = reservedVisits.find(isMenuSubmitted);
+    // Several waiting with requests off: the client chooses from the list
+    if (waitingReservations.length > 1 && requestsOff) return;
+    if (waitingReservations.length > 0) pickReservation(waitingReservations[0]);
+    else if (submitted) pickReservation(submitted);
+  }, [autoPickDue, initialLookupDone, historyQuery.data]);
+
+  // Leave the open booking: another reservation still waiting for its menu, or a free date when that's allowed
+  const canPlanAnother = !requestsOff || waitingReservations.some((v) => v._id !== confirmedVisit?._id);
+  const chooseAnotherDate = () => {
+    const others = waitingReservations.filter((v) => v._id !== linkedVisit?._id && v._id !== confirmedVisit?._id);
+    setAutoPicked(true);
+    setLinkedVisit(null);
+    setConfirmedVisit(null);
+    setIsPartialVisit(false);
+    setError('');
+    setActiveStep(1);
+    updateCartDetails({ visitDate: '', arrivalWindow: '' });
+    if (requestsOff && others.length === 1) pickReservation(others[0]);
+  };
+
+  // Until it's known which booking to open, show neither the form nor the "contact her" message
+  const checkingReservation =
+    Boolean(user) &&
+    !linkedVisit &&
+    (bookingConfigQuery.isLoading ||
+      (!initialLookupDone && Boolean(visitIdParam || dateParam || cart.visitDate)) ||
+      (autoPickDue && (historyQuery.isLoading || Boolean(historyQuery.data))) ||
+      (requestsOff && checkingDate));
+  const plannerHidden = activeStep !== 4 && (checkingReservation || dateLocked);
+
   const handleConfirmReservation = async () => {
     if (!user) {
       navigate(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return;
+    }
+    if (dateLocked) {
+      setError(dateLockedMessage);
+      setActiveStep(1);
       return;
     }
     if (!cart.visitDate) {
@@ -340,26 +473,56 @@ export default function SelectionCart() {
       const formattedWindow = cart.arrivalWindow || visitPreference || 'Morning';
 
       const payload = {
-        visitId: linkedVisit?._id || visitIdParam || undefined,
+        visitId: linkedVisit?._id || undefined,
         visitDate: cart.visitDate,
         arrivalWindow: formattedWindow,
         adults: cart.adults || 2,
         children: cart.children || 0,
         childrenAges: cart.childrenAges || '',
-        guests: cart.guests || (cart.adults || 2) + (cart.children || 0),
+        servings: clampServings(cart.guests),
+        shoppingRequested: Boolean(cart.shoppingRequested),
         notes: cart.notes || '',
-        dishes: cart.dishes.map((d) => ({ dishId: d._id, course: d.type || 'main' })),
+        dishes: cart.dishes.map((d) => ({ dishId: d._id, course: d.type || 'main', servings: getDishServings(d._id) })),
       };
       const res = await submitMutation.mutateAsync(payload);
-      setConfirmedVisit(res.data.visit || { visitDate: cart.visitDate, arrivalWindow: formattedWindow, guests: cart.guests || 2 });
+      setConfirmedVisit(res.data.visit || { visitDate: cart.visitDate, arrivalWindow: formattedWindow, guests: clampServings(cart.guests) });
       clearCart();
       setActiveStep(4);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to submit your menu plan.');
+      // Submitted meanwhile (another tab or device): show that menu instead of an error
+      if (err.code === 'ALREADY_SUBMITTED') await fetchVisitForDate(cart.visitDate, linkedVisit?._id);
+      else setError(err.message || 'Failed to submit your menu plan.');
     }
   };
 
+  const menuConfirmed = Boolean(confirmedVisit && confirmedVisit.status && confirmedVisit.status !== 'pending');
   const formattedTimeslotPreview = cart.arrivalWindow || visitPreference || 'Morning';
+
+  // "Your Selected Dishes" button: details -> dishes -> review
+  const goToNextStep = () => {
+    if (activeStep === 1) {
+      if (dateLocked) {
+        setError(dateLockedMessage);
+        return;
+      }
+      if (!cart.visitDate) {
+        setError('Please select your preferred cooking date first.');
+        return;
+      }
+      if (!slotOpen(formattedTimeslotPreview)) {
+        setError('Please select a date and time slot at least 48 hours in advance.');
+        return;
+      }
+      setActiveStep(2);
+      return;
+    }
+    if (cart.dishes.length === 0) {
+      setError('Please select at least one dish for your menu plan.');
+      return;
+    }
+    setDockOpen(false);
+    setActiveStep(3);
+  };
 
   return (
     <div className="user-page-container">
@@ -542,7 +705,7 @@ export default function SelectionCart() {
       </div>
 
       {/* Pre-Scheduled Box Banner */}
-      {linkedVisit && (
+      {linkedVisit && activeStep !== 4 && (
         hasMissingDetails ? (
           /* Amber Incomplete Details Alert Banner */
           <div
@@ -632,7 +795,7 @@ export default function SelectionCart() {
                       cursor: 'pointer',
                     }}
                   >
-                    ⚠ Dishes Missing ({cart.dishes.length}/7 packed &bull; Step 2)
+                    ⚠ Dishes Missing ({cart.dishes.length}/7 selected &bull; Step 2)
                   </span>
                 )}
               </div>
@@ -657,7 +820,7 @@ export default function SelectionCart() {
               <CheckCircle size={16} color="var(--color-primary, #2e3b12)" />
               <div>
                 <span style={{ fontSize: '0.80rem', fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>
-                  Date Reserved by Chef Missy
+                  {linkedVisit.scheduledByAdmin ? 'Date Reserved by Chef Missy' : 'Your Booking'}
                 </span>
                 <p style={{ margin: 0, fontSize: '0.73rem', color: '#4a463e' }}>
                   Scheduled for{' '}
@@ -670,7 +833,7 @@ export default function SelectionCart() {
                     })}
                   </strong>
                   {linkedVisit.arrivalWindow ? ` (${formatArrivalWindow(linkedVisit.arrivalWindow)})` : ''} •{' '}
-                  <strong>{linkedVisit.guests || 2} Servings</strong>. Review or personalise your menu plan below.
+                  <strong>{servingsText(linkedVisit)}</strong>. Review or personalise your menu plan below.
                 </p>
               </div>
             </div>
@@ -696,19 +859,35 @@ export default function SelectionCart() {
             ? 'Select Dishes'
             : activeStep === 3
             ? 'Review Your Menu'
+            : menuConfirmed
+            ? 'Menu Confirmed'
             : 'Menu Submitted'}
         </h1>
         <p style={{ color: 'var(--color-text-muted, #716c62)', fontSize: '0.78rem', margin: 0 }}>
           {activeStep === 1
-            ? 'Set your preferred preparation date, time preference, and portions for Chef Missy.'
+            ? plannerHidden
+              ? 'Chef Missy arranges each date with you personally.'
+              : reservationLocked
+                ? 'Your date and time are reserved. Choose your servings and add any special requests.'
+                : 'Set your preferred preparation date, time preference, and portions for Chef Missy.'
             : activeStep === 2
             ? 'Select fresh chef-crafted dishes for your meal preparation.'
             : activeStep === 3
             ? 'Please review your menu and details before submitting.'
+            : menuConfirmed
+            ? 'Your menu has been confirmed.'
             : 'Your menu has been sent to Chef Missy for review.'}
         </p>
       </div>
 
+      {plannerHidden ? (
+        checkingReservation ? (
+          <p role="status" style={{ padding: '40px 0', textAlign: 'center', fontSize: '0.84rem', color: '#595043' }}>Checking your reservation...</p>
+        ) : (
+          <DateRequestGate reservedVisits={reservedVisits} whatsappLink={bookingConfig?.whatsappLink} onPick={pickReservation} />
+        )
+      ) : (
+        <>
       {/* Stepper with Lucide Tick */}
       <div
         className="user-stepper-wrap"
@@ -746,8 +925,8 @@ export default function SelectionCart() {
           {/* Step 1 */}
           <div
             className="user-stepper-item"
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', width: '25%' }}
-            onClick={() => setActiveStep(1)}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: activeStep === 4 ? 'default' : 'pointer', width: '25%' }}
+            onClick={() => activeStep !== 4 && setActiveStep(1)}
           >
             <div
               className="user-stepper-circle"
@@ -803,8 +982,13 @@ export default function SelectionCart() {
           {/* Step 2 */}
           <div
             className="user-stepper-item"
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', width: '25%' }}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: activeStep === 4 ? 'default' : 'pointer', width: '25%' }}
             onClick={() => {
+              if (activeStep === 4) return;
+              if (dateLocked) {
+                setError(dateLockedMessage);
+                return;
+              }
               if (!cart.visitDate) {
                 setError('Please select your preferred preparation date first.');
                 return;
@@ -871,8 +1055,13 @@ export default function SelectionCart() {
           {/* Step 3 */}
           <div
             className="user-stepper-item"
-            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', width: '25%' }}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: activeStep === 4 ? 'default' : 'pointer', width: '25%' }}
             onClick={() => {
+              if (activeStep === 4) return;
+              if (dateLocked) {
+                setError(dateLockedMessage);
+                return;
+              }
               if (!cart.visitDate) {
                 setError('Please select your preferred preparation date first.');
                 return;
@@ -1035,7 +1224,7 @@ export default function SelectionCart() {
               fontFamily: 'inherit',
             }}
           >
-            Your menu has been sent to Chef Missy for review.
+            {menuConfirmed ? 'Your menu has been confirmed.' : 'Your menu has been sent to Chef Missy for review.'}
           </h2>
 
           {/* Subtitle */}
@@ -1048,12 +1237,18 @@ export default function SelectionCart() {
               lineHeight: 1.45,
             }}
           >
-            Status: Pending Approval. Your shopping list will be available once your menu is approved.
+            {!menuConfirmed
+              ? 'Status: Pending Approval. Your shopping list will be available once your menu is approved.'
+              : confirmedVisit.shoppingListShared
+                ? 'Your shopping list is ready! Open your menu to see it.'
+                : 'Your shopping list will appear in your menu once Chef Missy shares it.'}
           </p>
 
           {/* Thin Light Divider */}
           <div style={{ height: '1px', backgroundColor: '#f3f4f6', margin: '0 0 20px' }} />
 
+          {!menuConfirmed && (
+          <>
           {/* Thank You Note */}
           <p
             style={{
@@ -1149,6 +1344,8 @@ export default function SelectionCart() {
               </div>
             ))}
           </div>
+          </>
+          )}
 
           {/* Booking Summary Box */}
           <div
@@ -1166,10 +1363,14 @@ export default function SelectionCart() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
               <span style={{ color: '#716c62', fontSize: '0.69rem' }}>Status</span>
-              <span style={{ fontWeight: 600, color: '#059669' }}>Submitted</span>
+              <span style={{ fontWeight: 600, color: '#059669' }}>{menuConfirmed ? 'Confirmed' : 'Submitted'}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
-              <span style={{ color: '#716c62', fontSize: '0.69rem' }}>Target Date</span>
+              <span style={{ color: '#716c62', fontSize: '0.69rem' }}>Booking Number</span>
+              <span style={{ fontWeight: 700, color: '#1a1814', fontFamily: 'monospace', fontSize: '0.8rem' }}>{bookingNo(confirmedVisit)}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+              <span style={{ color: '#716c62', fontSize: '0.69rem' }}>Date</span>
               <span style={{ fontWeight: 600, color: '#1a1814' }}>
                 {confirmedVisit?.visitDate
                   ? new Date(confirmedVisit.visitDate).toLocaleDateString(undefined, {
@@ -1184,7 +1385,7 @@ export default function SelectionCart() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <span style={{ color: '#716c62', fontSize: '0.69rem' }}>Time Preference</span>
               <span style={{ fontWeight: 600, color: '#1a1814', textAlign: 'right' }}>
-                {(confirmedVisit?.arrivalWindow || formattedTimeslotPreview)?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                {slotOf(confirmedVisit?.arrivalWindow || formattedTimeslotPreview)}
                 {/\d/.test(confirmedVisit?.arrivalWindow || '') && (
                   <span style={{ fontSize: '0.72rem', color: '#524d43', fontWeight: 500, marginLeft: '6px' }}>
                     ({formatArrivalWindow(confirmedVisit.arrivalWindow)})
@@ -1193,6 +1394,18 @@ export default function SelectionCart() {
               </span>
             </div>
           </div>
+
+          <p style={{ margin: '0 0 16px', fontSize: '0.78rem', lineHeight: 1.5, color: '#4a463e', textAlign: 'center' }}>
+            Need to change something? Open your menu to request a change. To cancel,{' '}
+            {bookingConfig?.whatsappLink ? (
+              <a href={bookingConfig.whatsappLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary, #2e3b12)', fontWeight: 700 }}>
+                message Chef Missy on WhatsApp
+              </a>
+            ) : (
+              'please contact Chef Missy'
+            )}
+            .
+          </p>
 
           {/* Action Links */}
           <div
@@ -1240,6 +1453,27 @@ export default function SelectionCart() {
             >
               View Menu
             </Link>
+            {canPlanAnother && (
+              <button
+                type="button"
+                onClick={chooseAnotherDate}
+                className="btn-anim cart-submitted-btn-secondary"
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '4px',
+                  backgroundColor: '#ffffff',
+                  color: 'var(--color-primary, #2e3b12)',
+                  border: '1px solid var(--color-border, #ece7de)',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Book an Additional Date
+              </button>
+            )}
           </div>
         </div>
       ) : activeStep === 3 ? (
@@ -1336,15 +1570,19 @@ export default function SelectionCart() {
                               </div>
                               <div style={{ fontSize: '0.68rem', color: '#716c62', display: 'flex', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
                                 <span style={{ textTransform: 'capitalize' }}>{dish.type || 'Main'}</span>
-                                {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
-                                  <span style={{ color: '#065f46', fontWeight: 600 }}>• Child-friendly</span>
+                                {ageLabel(dish) && (
+                                  <span style={{ color: '#065f46', fontWeight: 600 }}>• {ageLabel(dish)}</span>
                                 )}
                                 {dish.isTimeIntensive && <span style={{ color: '#d97706', fontWeight: 600 }}>• Extra Prep Time</span>}
                               </div>
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ fontSize: '0.68rem', color: '#716c62' }}>Servings</span>
+                              <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                            </div>
                             {dish.allergens?.length > 0 && !conflicts && (
                               <span style={{ fontSize: '0.66rem', color: '#716c62' }}>
                                 Allergens: {dish.allergens.join(', ')}
@@ -1459,8 +1697,16 @@ export default function SelectionCart() {
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#716c62' }}>Portions:</span>
-                  <span style={{ fontWeight: 600 }}>{cart.guests || 2} persons</span>
+                  <span style={{ color: '#716c62' }}>Servings:</span>
+                  <span style={{ fontWeight: 600 }}>
+                    {servingsSummary({ dishes: cart.dishes.map((d) => ({ servings: getDishServings(d._id) })), guests: cart.guests })}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: '#716c62' }}>Shopping:</span>
+                  <span style={{ fontWeight: 600, textAlign: 'right' }}>
+                    {cart.shoppingRequested ? 'Chef Missy shops (+AED 50)' : 'I’ll buy the ingredients'}
+                  </span>
                 </div>
                 {cart.notes && (
                   <div style={{ marginTop: '4px', borderTop: '1px solid #ece7de', paddingTop: '6px' }}>
@@ -1533,7 +1779,7 @@ export default function SelectionCart() {
         </div>
       ) : (
         /* Steps 1 & 2: Form & Dish Catalogue Grid */
-        <div className="user-split-2col">
+        <div className={`user-split-2col ${activeStep === 2 ? 'has-cart-dock' : ''}`}>
           {/* Left Column */}
           <div>
             {/* Step 1: Pack Your Box Details Form */}
@@ -1574,7 +1820,7 @@ export default function SelectionCart() {
                           margin: 0,
                         }}
                       >
-                        Preferred Date *
+                        {reservationLocked ? 'Date' : 'Preferred Date *'}
                       </label>
                       {isDateMissing && (
                         <span
@@ -1592,6 +1838,12 @@ export default function SelectionCart() {
                         </span>
                       )}
                     </div>
+                    {reservationLocked ? (
+                      <LockedField>
+                        {formatLocalDate(linkedVisit.visitDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                      </LockedField>
+                    ) : (
+                    <>
                     <div style={{ position: 'relative' }}>
                       <CustomDatePicker
                         min={minBookableDate}
@@ -1643,6 +1895,8 @@ export default function SelectionCart() {
                     <p style={{ margin: '6px 0 0', fontSize: '0.7rem', color: noSlotOpen ? '#b91c1c' : '#666053' }}>
                       Please select a date at least 48 hours in advance.
                     </p>
+                    </>
+                    )}
                   </div>
 
                   <div>
@@ -1655,35 +1909,25 @@ export default function SelectionCart() {
                         color: '#1a1814',
                       }}
                     >
-                      Family Portions *
+                      Number of Servings *
                     </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="50"
-                      value={cart.guests || 2}
-                      onChange={(e) => {
-                        const val = parseInt(e.target.value, 10) || 2;
-                        updateCartDetails({ guests: val, adults: val });
-                      }}
-                      style={{
-                        width: '100%',
-                        height: '36px',
-                        padding: '0 10px',
-                        borderRadius: '4px',
-                        border: '1px solid var(--color-border, #ece7de)',
-                        fontSize: '0.80rem',
-                        boxShadow: 'none',
-                        backgroundColor: '#ffffff',
-                        color: '#1e1b16',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
+                    <ServingsStepper size="lg" value={clampServings(cart.guests)} onChange={(n) => setStartingServings(n)} />
+                    <p style={{ margin: '6px 0 0', fontSize: '0.7rem', color: '#666053', lineHeight: 1.35 }}>
+                      {SERVINGS_NOTE} This applies to every dish; you can change each dish later.
+                    </p>
                   </div>
                 </div>
 
-                {/* Preferred Visit Time (Morning / Afternoon - zero clock hours) */}
+                {/* Time: fixed when Chef Missy set it, otherwise Morning / Afternoon */}
+                {reservationLocked && hasValidAdminWindow ? (
+                  <div style={{ marginBottom: '18px' }}>
+                    <span style={{ display: 'block', marginBottom: '5px', fontSize: '0.76rem', fontWeight: 600, color: '#1a1814' }}>Time</span>
+                    <LockedField>
+                      {formatArrivalWindow(linkedVisit.arrivalWindow)}
+                      {SLOT_LABEL[linkedVisit.arrivalWindow] ? ` (${SLOT_LABEL[linkedVisit.arrivalWindow].toLowerCase()})` : ''}
+                    </LockedField>
+                  </div>
+                ) : (
                 <div
                   style={{
                     marginBottom: '18px',
@@ -1791,6 +2035,36 @@ export default function SelectionCart() {
                       : 'Please select the day and time slot agreed with Chef Missy.'}
                   </p>
                 </div>
+                )}
+                {reservationLocked && (
+                  <p style={{ margin: '-8px 0 18px', fontSize: '0.74rem', color: '#595043', lineHeight: 1.5 }}>
+                    Chef Missy reserved this for you.{' '}
+                    {bookingConfig?.whatsappLink ? (
+                      <>
+                        For questions or to cancel,{' '}
+                        <a href={bookingConfig.whatsappLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary, #2e3b12)', fontWeight: 700 }}>
+                          message her on WhatsApp
+                        </a>
+                        .
+                      </>
+                    ) : (
+                      'For questions or to cancel, please contact her.'
+                    )}
+                    {(waitingReservations.length > 1 || !requestsOff) && (
+                      <>
+                        {' '}
+                        <button type="button" onClick={chooseAnotherDate} style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', textDecoration: 'underline', color: 'var(--color-primary, #2e3b12)', cursor: 'pointer' }}>
+                          {requestsOff ? 'Switch to another reservation' : 'Book an additional date'}
+                        </button>
+                      </>
+                    )}
+                  </p>
+                )}
+                {reservationLocked && (
+                  <div style={{ margin: '-6px 0 18px' }}>
+                    <RequestNewDate visit={linkedVisit} onUpdated={(changeRequests) => setLinkedVisit((prev) => (prev ? { ...prev, changeRequests } : prev))} />
+                  </div>
+                )}
 
                 {/* Special Requests */}
                 <div style={{ marginBottom: '20px' }}>
@@ -1806,7 +2080,7 @@ export default function SelectionCart() {
                     Special Requests
                   </label>
                   <p style={{ margin: '0 0 6px', fontSize: '0.70rem', color: '#666053', lineHeight: 1.4 }}>
-                    Let us know if you’d like to request a dish not listed on the menu, avoid certain ingredients or have items prepared or packed separately. You can buy the ingredients yourself or ask Chef Missy to shop for an extra AED 50.
+                    Let us know if you’d like to request a dish not listed on the menu, avoid certain ingredients or have items prepared or packed separately.
                   </p>
                   <textarea
                     rows={3}
@@ -1828,13 +2102,48 @@ export default function SelectionCart() {
                       boxSizing: 'border-box',
                     }}
                   />
+                  {/* Optional shopping service */}
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '8px',
+                      marginTop: '12px',
+                      padding: '10px 12px',
+                      borderRadius: '4px',
+                      border: cart.shoppingRequested ? '1px solid #a7c484' : '1px solid var(--color-border, #ece7de)',
+                      backgroundColor: cart.shoppingRequested ? '#f1f6ec' : '#fbf9f5',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(cart.shoppingRequested)}
+                      onChange={(e) => updateCartDetails({ shoppingRequested: e.target.checked })}
+                      style={{ marginTop: '2px' }}
+                    />
+                    <span>
+                      <span style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, color: '#1a1814' }}>Please shop for me (+AED 50)</span>
+                      <span style={{ display: 'block', fontSize: '0.70rem', color: '#666053', marginTop: '2px' }}>
+                        You can buy the ingredients yourself or ask Chef Missy to shop for an extra AED 50.
+                      </span>
+                    </span>
+                  </label>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => {
+                    if (dateLocked) {
+                      setError(dateLockedMessage);
+                      return;
+                    }
                     if (!cart.visitDate) {
                       setError('Please select your preferred cooking date to proceed.');
+                      return;
+                    }
+                    if (!slotOpen(formattedTimeslotPreview)) {
+                      setError('Please select a date and time slot at least 48 hours in advance.');
                       return;
                     }
                     if (isTimeslotMissing) {
@@ -1962,6 +2271,12 @@ export default function SelectionCart() {
                   })}
                 </div>
 
+                {activeCat === 'kids' && (
+                  <div style={{ margin: '-4px 0 12px' }}>
+                    <AgeFilterChips value={selectedAges} onChange={setSelectedAges} />
+                  </div>
+                )}
+
                 {/* Course Selection Cards Grid */}
                 {fetchingDishes ? (
                   <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted, #716c62)', fontSize: '0.80rem' }}>
@@ -1972,7 +2287,7 @@ export default function SelectionCart() {
                     No dishes found matching your search.
                   </div>
                 ) : (
-                  <div key={activeCat + '_' + search} className="course-grid-transition cart-dishes-grid">
+                  <div key={activeCat + '_' + search + '_' + selectedAges.join()} className="course-grid-transition cart-dishes-grid">
                     {filteredDishes.map((dish) => {
                       const inCart = cart.dishes.some((d) => d._id === dish._id);
                       const dishConflict = getDishConflict(dish);
@@ -2181,7 +2496,7 @@ export default function SelectionCart() {
 
                             {/* Tags */}
                             <div style={{ display: 'flex', gap: '4px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                              {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
+                              {ageLabel(dish) && (
                                 <span
                                   style={{
                                     fontSize: '0.62rem',
@@ -2196,7 +2511,7 @@ export default function SelectionCart() {
                                     gap: '3px',
                                   }}
                                 >
-                                  Child-friendly
+                                  {ageLabel(dish)}
                                 </span>
                               )}
                               {dishConflict && (
@@ -2300,8 +2615,12 @@ export default function SelectionCart() {
           </div>
 
           {/* Right Column: "Your Selected Dishes" Selection Panel */}
-          <div className="split-side-sticky" style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, maxWidth: '100%' }}>
+          {/* Small screens, step 2: docked to the bottom like a shop cart; the bar opens the full list */}
+          <div className={`split-side-sticky ${dockOpen ? 'cart-dock-open' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, maxWidth: '100%' }}>
+            <div className="cart-dock-reveal">
+            <div className="cart-dock-clip">
             <div
+              id="selected-dishes-panel"
               className="cart-your-box-panel"
               style={{
                 backgroundColor: '#ffffff',
@@ -2449,7 +2768,7 @@ export default function SelectionCart() {
                               <span style={{ fontSize: '0.67rem', color: 'var(--color-text-muted, #716c62)', textTransform: 'capitalize' }}>
                                 {dish.type || 'Main'}
                               </span>
-                              {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
+                              {ageLabel(dish) && (
                                 <span
                                   style={{
                                     fontSize: '0.60rem',
@@ -2461,7 +2780,7 @@ export default function SelectionCart() {
                                     padding: '0 4px',
                                   }}
                                 >
-                                  Child-friendly
+                                  {ageLabel(dish)}
                                 </span>
                               )}
                               {conflicts && (
@@ -2483,6 +2802,10 @@ export default function SelectionCart() {
                                   Allergy ({conflicts.join(', ')})
                                 </span>
                               )}
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '5px' }}>
+                              <span style={{ fontSize: '0.64rem', color: '#716c62' }}>Servings</span>
+                              <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
                             </div>
                           </div>
                           <button
@@ -2511,23 +2834,9 @@ export default function SelectionCart() {
 
               <button
                 type="button"
-                onClick={() => {
-                  if (activeStep === 1) {
-                    if (!cart.visitDate) {
-                      setError('Please select your preferred cooking date first.');
-                      return;
-                    }
-                    setActiveStep(2);
-                  } else {
-                    if (cart.dishes.length === 0) {
-                      setError('Please select at least one dish for your menu plan.');
-                      return;
-                    }
-                    setActiveStep(3);
-                  }
-                }}
+                onClick={goToNextStep}
                 disabled={loading}
-                className="btn-anim"
+                className="btn-anim cart-panel-next"
                 style={{
                   width: '100%',
                   height: '38px',
@@ -2548,8 +2857,34 @@ export default function SelectionCart() {
                 <span>{activeStep === 1 ? 'Select Dishes \u2192' : 'Review My Menu \u2192'}</span>
               </button>
             </div>
+            </div>
+            </div>
+
+            <div className="cart-dock-bar">
+              <button
+                type="button"
+                className="cart-dock-toggle"
+                onClick={() => setDockOpen((v) => !v)}
+                aria-expanded={dockOpen}
+                aria-controls="selected-dishes-panel"
+              >
+                <Package size={18} color="var(--color-primary, #2e3b12)" style={{ flexShrink: 0 }} />
+                <span style={{ minWidth: 0 }}>
+                  <strong>Your Selected Dishes</strong>
+                  <span>
+                    {totalDishes} of 7 {'\u00b7'} {dockOpen ? 'Hide list' : 'Show list'}
+                  </span>
+                </span>
+                <ChevronUp className="cart-dock-chevron" size={16} color="#595043" aria-hidden="true" />
+              </button>
+              <button type="button" className="cart-dock-next" onClick={goToNextStep} disabled={loading || totalDishes === 0}>
+                Review My Menu
+              </button>
+            </div>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* DISH DETAILS DIALOG BOX MODAL */}
@@ -2627,7 +2962,7 @@ export default function SelectionCart() {
                 >
                   {viewingDish.type || 'Main'}
                 </span>
-                {(viewingDish.suitableForAges1to5 || viewingDish.isKidsMeal) && (
+                {ageLabel(viewingDish) && (
                   <span
                     style={{
                       fontSize: '0.64rem',
@@ -2640,7 +2975,7 @@ export default function SelectionCart() {
                       flexShrink: 0,
                     }}
                   >
-                    Child-friendly
+                    {ageLabel(viewingDish)}
                   </span>
                 )}
               </div>

@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { AGE_GROUPS } from '../../../utils/ageGroups';
 import FormInput from '../../shared/FormInput';
 import CustomSelect from '../../shared/CustomSelect';
 import TagInput from '../../shared/TagInput';
@@ -63,6 +64,10 @@ export default function DishBasicStep({
   const photo2 = photos[1] || null;
   const photo3 = photos[2] || null;
 
+  // Age groups only apply to the Kids category
+  const selectedCategory = categories.find((c) => c._id === formData.categoryId);
+  const isKidsCategory = String(selectedCategory?.slug || selectedCategory?.name || '').toLowerCase().includes('kid');
+
   return (
     <div className="dish-step-basic">
       {/* LEFT COLUMN: Dish Core Details */}
@@ -105,6 +110,45 @@ export default function DishBasicStep({
           />
 
         </div>
+
+        {/* Kids dishes: the age groups clients can filter by (several allowed) */}
+        {isKidsCategory && (
+          <fieldset
+            style={{
+              border: '1px solid var(--color-border, #ece7de)',
+              borderRadius: '4px',
+              padding: '10px 12px',
+              margin: '0 0 var(--spacing-sm, 10px)',
+              backgroundColor: '#fbf9f5',
+            }}
+          >
+            <legend style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1e1b16', padding: '0 4px' }}>
+              Suitable Ages <span style={{ color: 'var(--color-text-muted)', fontSize: '0.68rem', fontWeight: 400 }}>(opt)</span>
+            </legend>
+            <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+              {AGE_GROUPS.map((g) => {
+                const checked = (formData.ageGroups || []).includes(g.value);
+                return (
+                  <label key={g.value} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        const current = formData.ageGroups || [];
+                        const next = checked ? current.filter((v) => v !== g.value) : [...current, g.value];
+                        onFieldChange('ageGroups', AGE_GROUPS.map((a) => a.value).filter((v) => next.includes(v)));
+                      }}
+                    />
+                    {g.label}
+                  </label>
+                );
+              })}
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: '0.68rem', color: 'var(--color-text-muted, #716c62)' }}>
+              Families filter Kids dishes by age. With none ticked, the dish shows only under All Ages.
+            </p>
+          </fieldset>
+        )}
 
         {/* Description */}
         <FormInput

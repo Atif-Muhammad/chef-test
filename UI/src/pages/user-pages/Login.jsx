@@ -25,7 +25,9 @@ export default function Login() {
   const [error, setError] = useState(
     searchParams.get('terminated') === '1'
       ? 'Your account has been terminated by administrator. Access revoked.'
-      : ''
+      : searchParams.get('expired') === '1'
+        ? 'Your session has ended. Please log in again.'
+        : ''
   );
   const [loading, setLoading] = useState(false);
 

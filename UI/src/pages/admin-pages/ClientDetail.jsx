@@ -22,7 +22,10 @@ import {
   Plus,
   ArrowLeft,
 } from 'lucide-react';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
+import { showAlert } from '../../utils/dialogs';
+import { servingsSummary, servingsText } from '../../utils/shopping';
 import Card from '../../components/shared/Card';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
@@ -206,17 +209,12 @@ export default function ClientDetail() {
       await clientStatusMutation.mutateAsync(targetStatus);
       setStatusActionModal({ open: false, targetStatus: null, submitting: false });
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update client status');
+      showAlert(err.response?.data?.message || 'Failed to update client status');
       setStatusActionModal((prev) => ({ ...prev, submitting: false }));
     }
   };
 
   const openStatusModal = (visit, targetStatus) => {
-    if (targetStatus === 'cancelled' && visit.status === 'confirmed') {
-      alert('Confirmed dining appointments cannot be declined directly.');
-      return;
-    }
-
     const isAfternoon = (visit.arrivalWindow || '').toLowerCase().includes('afternoon');
     let sTime = isAfternoon ? '13:00' : '09:00';
     let eTime = isAfternoon ? '17:00' : '13:00';
@@ -257,8 +255,8 @@ export default function ClientDetail() {
 
       const payload = {
         status: statusModal.targetStatus,
-        arrivalWindow: formattedWindow,
-        visitDate: statusModal.confirmedDate,
+        // Only the confirm step shows date and time fields; other steps must not touch them
+        ...(statusModal.targetStatus === 'confirmed' ? { arrivalWindow: formattedWindow, visitDate: statusModal.confirmedDate } : {}),
         chefNotes: statusModal.chefNotes,
         cancellationReason: statusModal.cancellationReason,
       };
@@ -266,7 +264,7 @@ export default function ClientDetail() {
       await visitStatusMutation.mutateAsync({ visitId: statusModal.visit._id, payload });
       setStatusModal((prev) => ({ ...prev, open: false, submitting: false }));
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update booking status');
+      showAlert(err.response?.data?.message || 'Failed to update booking status');
       setStatusModal((prev) => ({ ...prev, submitting: false }));
     }
   };
@@ -317,6 +315,7 @@ export default function ClientDetail() {
               <strong style={{ fontSize: '0.80rem', color: '#1e1b16' }}>
                 {formatLocalDate(v.visitDate)}
               </strong>
+              <span title="Booking number" style={{ fontSize: '0.66rem', fontFamily: 'monospace', fontWeight: 700, color: '#2e3b12' }}>{bookingNo(v)}</span>
               <span
                 style={{
                   fontSize: '0.62rem',
@@ -327,7 +326,7 @@ export default function ClientDetail() {
                   color: '#57534e',
                 }}
               >
-                {v.guests || 2}p
+                {servingsText(v)}
               </span>
             </div>
             {formattedWindow && formattedWindow !== 'Timing pending' ? (
@@ -478,9 +477,9 @@ export default function ClientDetail() {
             onClick: () => openStatusModal(v, 'ready'),
           });
         }
-        if (isPending) {
+        if (isPending || isConfirmed || v.status === 'ready') {
           items.push({
-            label: 'Decline Appointment',
+            label: 'Cancel Reservation',
             icon: <AlertTriangle size={13} color="#dc2626" />,
             danger: true,
             onClick: () => openStatusModal(v, 'cancelled'),
@@ -1696,7 +1695,7 @@ export default function ClientDetail() {
               ? 'Confirm Appointment & Arrival Window'
               : statusModal.targetStatus === 'ready'
               ? 'Mark Meals as Prepared'
-              : 'Decline Appointment'
+              : 'Cancel Reservation'
           }
           maxWidth="480px"
           cardStyle={{
@@ -1713,7 +1712,7 @@ export default function ClientDetail() {
                 type="button"
                 onClick={() => setStatusModal({ ...statusModal, open: false })}
               >
-                Close
+                {statusModal.targetStatus === 'cancelled' ? 'Keep Reservation' : 'Close'}
               </Button>
               <Button
                 variant="primary"
@@ -1728,7 +1727,7 @@ export default function ClientDetail() {
                   ? 'Confirm & Notify'
                   : statusModal.targetStatus === 'ready'
                   ? 'Mark Ready & Notify'
-                  : 'Decline & Notify'}
+                  : 'Cancel & Tell Client'}
               </Button>
             </div>
           }
@@ -1880,7 +1879,7 @@ export default function ClientDetail() {
             {statusModal.targetStatus === 'cancelled' && (
               <div>
                 <label style={{ fontSize: '0.72rem', fontWeight: 600, display: 'block', marginBottom: '3px', color: '#1e1b16' }}>
-                  Decline / Cancellation Reason (sent in email to client) *
+                  Reason (optional, the client sees it)
                 </label>
                 <textarea
                   rows="3"

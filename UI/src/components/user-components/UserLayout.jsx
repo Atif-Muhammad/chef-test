@@ -4,9 +4,11 @@ import { useAuth } from '../../context/AuthContext';
 import SidebarCulinaryArt from '../shared/SidebarCulinaryArt';
 import CulinaryWatermarks from '../shared/CulinaryWatermarks';
 import { useQuery } from '@tanstack/react-query';
+import { isMenuSubmitted } from '../../utils/menuState';
+import { toDateInputValue } from '../../utils/formatters';
 
 export default function UserLayout() {
-  const { user, cart, cartNotice } = useAuth();
+  const { user, loading: authLoading, cart, cartNotice } = useAuth();
   const { data: notificationData } = useQuery({ queryKey: ['/notifications'], enabled: !!user, refetchInterval: 20000 });
   const unreadCount = notificationData?.unreadCount || 0;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,7 +58,22 @@ export default function UserLayout() {
     };
   }, [isMobile, mobileOpen]);
 
-  const cartCount = cart?.dishes?.length || 0;
+  // Dishes in the menu being planned. No count when Plan Your Menu would open an already submitted menu:
+  // the draft's date is submitted, or nothing is left to plan while clients can't pick dates themselves.
+  const { data: historyData, isLoading: historyLoading } = useQuery({ queryKey: ['/visits/history'], enabled: !!user });
+  const { data: bookingConfig, isLoading: configLoading } = useQuery({ queryKey: ['/booking-config'], enabled: !!user });
+  const today = toDateInputValue(new Date());
+  const upcoming = (historyData?.visits || []).filter(
+    (v) => ['pending', 'confirmed', 'ready'].includes(v.status) && toDateInputValue(v.visitDate) >= today
+  );
+  const submitted = upcoming.filter(isMenuSubmitted);
+  const nothingToPlan =
+    authLoading ||
+    historyLoading ||
+    configLoading ||
+    submitted.some((v) => toDateInputValue(v.visitDate) === cart?.visitDate) ||
+    (bookingConfig?.allowDateRequests === false && submitted.length > 0 && submitted.length === upcoming.length);
+  const cartCount = nothingToPlan ? 0 : cart?.dishes?.length || 0;
 
   const navLinks = [
     {
@@ -451,10 +468,13 @@ export default function UserLayout() {
         </header>
 
         {/* View Outlet - Responsive padding for mobile and desktop */}
-        <main style={{ padding: isMobile ? '6px 4px 14px' : '16px 20px', flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+        {/* The page itself scrolls. `clip` (not hidden/auto) keeps this from becoming a scroll box, which would stop
+            sticky bars and side panels inside from sticking. */}
+        <main style={{ padding: isMobile ? '6px 4px 14px' : '16px 20px', flex: 1, minWidth: 0, overflowX: 'clip' }}>
           <Outlet />
           {cartNotice && (
             <div
+              className="cart-notice-toast"
               role="status"
               aria-live="polite"
               style={{

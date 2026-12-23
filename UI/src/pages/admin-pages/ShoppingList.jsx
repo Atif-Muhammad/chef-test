@@ -2,13 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { Clock, Plus, Copy, RotateCw, Save, Printer, ArrowLeft } from 'lucide-react';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
+import { askConfirm, showAlert } from '../../utils/dialogs';
 import Card from '../../components/shared/Card';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
 import CustomSelect from '../../components/shared/CustomSelect';
 import { UNITS } from './ManageIngredients';
+import { SHOPPING_GROUPS, DEFAULT_GROUP, servingsSummary, dishServings, shoppingListMessage, formatShoppingAmount, servingsText } from '../../utils/shopping';
 import { ShoppingListSkeleton } from '../../components/skeletons';
 import {
   PrinterIcon,
@@ -19,6 +22,8 @@ import {
   SearchIcon,
 } from '../../components/shared/Icons';
 import { formatArrivalWindow, formatLocalDate } from '../../utils/formatters';
+
+const GRID = 'minmax(160px, 2fr) 70px 80px 90px 150px 50px minmax(160px, 1.5fr) 30px';
 
 export default function ShoppingList() {
   const { id } = useParams();
@@ -67,6 +72,31 @@ export default function ShoppingList() {
     mutationFn: () => api.post(`/admin/visits/${id}/shopping-list/regenerate`),
     onSuccess: refreshLists,
   });
+  // Release the list to the client: on its own (menu already confirmed) or together with confirming the menu.
+  // Unsaved edits are saved first so the client gets exactly what is on screen.
+  const releaseMutation = useMutation({
+    mutationFn: async (mode) => {
+      await api.patch(`/admin/visits/${id}/shopping-list`, { shoppingList: items });
+      return mode === 'confirm'
+        ? api.post(`/admin/visits/${id}/confirm-and-share`)
+        : api.post(`/admin/visits/${id}/shopping-list/share`);
+    },
+    onSuccess: refreshLists,
+  });
+  const handleRelease = async (mode) => {
+    const question =
+      mode === 'confirm'
+        ? 'Save, confirm the menu and share this shopping list? The client gets one alert and one email.'
+        : 'Save and share this shopping list with the client?';
+    if (!(await askConfirm(question, { title: 'Share shopping list', confirmText: mode === 'confirm' ? 'Confirm & share' : 'Share' }))) return;
+    setSaveMessage('');
+    try {
+      const res = await releaseMutation.mutateAsync(mode);
+      setSaveMessage(res.data?.message || 'Shared with the client.');
+    } catch (err) {
+      setSaveMessage(`Error: ${err.response?.data?.message || err.message}`);
+    }
+  };
   const copying = copyMutation.isPending;
   const saving = saveMutation.isPending;
   const recalculating = regenerateMutation.isPending;
@@ -86,20 +116,38 @@ export default function ShoppingList() {
       );
       setCopyModalOpen(false);
     } catch (err) {
-      alert(`Copy error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Copy error: ${err.response?.data?.message || err.message}`);
     }
   };
 
   const handleItemChange = (index, field, value) => {
     const next = [...items];
-    next[index][field] = field === 'quantity' ? parseFloat(value) || 0 : value;
+    next[index] = { ...next[index], [field]: field === 'quantity' ? parseFloat(value) || 0 : value };
     setItems(next);
   };
+
+  // WhatsApp gets the saved list the client already sees, never unsaved edits
+  const hasUnsaved = JSON.stringify(items) !== JSON.stringify(data?.shoppingList || []);
+  const shareOnWhatsApp = () => {
+    const text = shoppingListMessage({ clientName: data.client?.name, date: formatLocalDate(data.visitDate), bookingNumber: data.bookingNumber, list: data.shoppingList });
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // Lines shown by client section, Pantry Essentials last; idx stays the line's place in `items`
+  const indexed = items.map((item, idx) => ({ item, idx }));
+  const extraGroups = [...new Set(items.map((i) => i.group).filter((g) => g && !SHOPPING_GROUPS.includes(g)))];
+  const sections = [
+    ...[...SHOPPING_GROUPS, ...extraGroups].map((g) => ({
+      title: g,
+      rows: indexed.filter(({ item }) => !item.isPantry && (item.group || DEFAULT_GROUP) === g),
+    })),
+    { title: 'Pantry Essentials', rows: indexed.filter(({ item }) => item.isPantry) },
+  ].filter((sec) => sec.rows.length > 0);
 
   const addItem = () => {
     setItems([
       ...items,
-      { name: '', quantity: 1, unit: 'pcs', substitution: '', notes: '', adminAdjustment: true },
+      { name: '', quantity: 1, unit: 'pcs', packInfo: '', group: DEFAULT_GROUP, isPantry: false, substitution: '', notes: '', adminAdjustment: true },
     ]);
   };
 
@@ -119,9 +167,7 @@ export default function ShoppingList() {
 
   const handleRegenerate = async () => {
     if (
-      !window.confirm(
-        'Recalculate shopping list based on current dish recipes and guests count? Existing custom substitutions and notes will be preserved.'
-      )
+      !(await askConfirm('Recalculate the shopping list from the current recipes and each dish\'s servings? Lines you edited or added, substitutions and notes are kept.', { title: 'Recalculate shopping list?', confirmText: 'Recalculate' }))
     ) {
       return;
     }
@@ -223,10 +269,64 @@ export default function ShoppingList() {
           </button>
         </div>
       </div>
+      <div
+        className="no-print"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+          padding: '8px 12px',
+          margin: '0 0 10px',
+          borderRadius: '4px',
+          border: '1px solid var(--color-border, #ece7de)',
+          backgroundColor: data.shoppingListShared ? '#f0fdf4' : '#ffffff',
+          fontSize: '0.74rem',
+        }}
+      >
+        {data.shoppingListShared ? (
+          <>
+            <span style={{ color: '#15803d', fontWeight: 600, flex: 1 }}>✓ Shared with the client</span>
+            <Button size="sm" variant="outline" disabled={hasUnsaved} title={hasUnsaved ? 'Save your changes first' : 'Opens WhatsApp: choose the contact there'} onClick={shareOnWhatsApp} style={{ height: '28px', boxShadow: 'none' }}>
+              Share via WhatsApp
+            </Button>
+          </>
+        ) : (
+          <>
+            <span style={{ color: '#716c62', flex: 1, minWidth: '200px' }}>Not shared yet: the client can't see this list.</span>
+            {data.status === 'pending' && (
+              <Button size="sm" variant="primary" disabled={releaseMutation.isPending || items.length === 0} onClick={() => handleRelease('confirm')} style={{ height: '28px', boxShadow: 'none', backgroundColor: '#15803d' }}>
+                Confirm & Share List
+              </Button>
+            )}
+            {['confirmed', 'ready'].includes(data.status) && (
+              <Button size="sm" variant="outline" disabled={releaseMutation.isPending || items.length === 0} onClick={() => handleRelease('share')} style={{ height: '28px', boxShadow: 'none' }}>
+                Share List
+              </Button>
+            )}
+          </>
+        )}
+        {['pending', 'confirmed'].includes(data.status) && (
+          <Link to={`/admin/selections/${id}/menu`} style={{ fontWeight: 600, color: '#2e3b12' }}>
+            Edit menu
+          </Link>
+        )}
+        {data.shoppingRequested && (
+          <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#f1f6ec', color: '#2e3b12', border: '1px solid #d6e2c2' }}>
+            Shopping requested (+AED 50)
+          </span>
+        )}
+      </div>
+      {items.some((i) => i.needsCheck) && (
+        <div className="no-print" style={{ padding: '8px 12px', margin: '0 0 10px', borderRadius: '4px', border: '1px solid #fcd34d', backgroundColor: '#fffbeb', color: '#92400e', fontSize: '0.74rem' }}>
+          The menu changed after you set these amounts by hand. Please check them, then save:{' '}
+          <strong>{items.filter((i) => i.needsCheck).map((i) => i.name).join(', ')}</strong>.
+        </div>
+      )}
       <p className="admin-page-subtitle">
-        Client: <strong>{data.client?.name}</strong> &bull; Scheduled:{' '}
-        <strong>{formatLocalDate(data.visitDate)}</strong> &bull; Guests:{' '}
-        <strong>{data.guests}</strong> &bull; Items: <strong>{items.length}</strong>
+        Booking <strong>{bookingNo({ ...data, _id: id })}</strong> &bull; Client: <strong>{data.client?.name}</strong> &bull; Scheduled:{' '}
+        <strong>{formatLocalDate(data.visitDate)}</strong> &bull; Servings:{' '}
+        <strong>{servingsSummary(data)}</strong> &bull; Items: <strong>{items.length}</strong>
         <span style={{ color: 'var(--color-border, #ece7de)', margin: '0 6px' }}>&bull;</span>
         <Link
           to="/admin/shopping-lists"
@@ -358,7 +458,7 @@ export default function ShoppingList() {
                   color: '#1e1b16',
                 }}
               >
-                {d.dishId?.name || 'Dish'} ({d.course})
+                {d.dishId?.name || 'Dish'} ({d.course}) &times; {dishServings(d, data)}
               </span>
             ))}
           </div>
@@ -406,7 +506,7 @@ export default function ShoppingList() {
             Aggregated Ingredients ({items.length} Items)
           </span>
           <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted, #716c62)' }}>
-            Serving Formula: qtyPer2 &times; ({data.guests} / 2)
+            Each dish scaled by its own servings, then combined and rounded
           </span>
         </div>
 
@@ -424,13 +524,13 @@ export default function ShoppingList() {
             </p>
           ) : (
             <div className="admin-table-scroll">
-              <div style={{ minWidth: '540px' }}>
+              <div style={{ minWidth: '900px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {/* Header labels */}
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'minmax(180px, 2fr) 75px 65px minmax(200px, 2fr) 30px',
+                  gridTemplateColumns: GRID,
                   gap: '6px',
                   padding: '2px 4px',
                   fontSize: '0.68rem',
@@ -441,21 +541,30 @@ export default function ShoppingList() {
                 <span>Ingredient</span>
                 <span style={{ textAlign: 'right' }}>Quantity</span>
                 <span>Unit</span>
+                <span title="Shown in brackets, e.g. ≈450 g or 400 g">Size / weight</span>
+                <span>Group</span>
+                <span title="Listed under Pantry Essentials">Pantry</span>
                 <span>Substitutions / Notes</span>
                 <span />
               </div>
 
-              {items.map((item, idx) => (
+              {sections.map((section) => (
+                <React.Fragment key={section.title}>
+                <div style={{ margin: '8px 0 0', fontSize: '0.72rem', fontWeight: 700, color: '#4a463e' }}>
+                  {section.title} <span style={{ fontWeight: 500, color: '#716c62' }}>({section.rows.length})</span>
+                </div>
+                {section.rows.map(({ item, idx }) => (
                 <div
                   key={idx}
+                  title={formatShoppingAmount(item)}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'minmax(180px, 2fr) 75px 65px minmax(200px, 2fr) 30px',
+                    gridTemplateColumns: GRID,
                     gap: '6px',
                     alignItems: 'center',
                     padding: '4px 6px',
-                    backgroundColor: item.substitution ? '#fffbeb' : '#ffffff',
-                    border: `1px solid ${item.substitution ? '#fde68a' : '#ede8df'}`,
+                    backgroundColor: item.needsCheck || item.substitution ? '#fffbeb' : '#ffffff',
+                    border: `1px solid ${item.needsCheck ? '#d97706' : item.substitution ? '#fde68a' : '#ede8df'}`,
                     borderRadius: '4px',
                   }}
                 >
@@ -503,6 +612,36 @@ export default function ShoppingList() {
                   />
                   <input
                     type="text"
+                    placeholder="e.g. 400 g"
+                    value={item.packInfo || ''}
+                    onChange={(e) => handleItemChange(idx, 'packInfo', e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '5px 8px',
+                      borderRadius: '4px',
+                      border: '1px solid var(--color-border, #ece7de)',
+                      backgroundColor: 'var(--color-bg, #fbf9f5)',
+                      fontSize: '0.74rem',
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  <CustomSelect
+                    size="sm"
+                    value={item.group || DEFAULT_GROUP}
+                    onChange={(val) => handleItemChange(idx, 'group', val)}
+                    options={(SHOPPING_GROUPS.includes(item.group) || !item.group ? SHOPPING_GROUPS : [item.group, ...SHOPPING_GROUPS]).map((g) => ({ value: g, label: g }))}
+                  />
+                  <label style={{ display: 'flex', justifyContent: 'center', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.isPantry)}
+                      onChange={(e) => handleItemChange(idx, 'isPantry', e.target.checked)}
+                      aria-label="Pantry essential"
+                    />
+                  </label>
+                  <input
+                    type="text"
                     placeholder="Substitutions / Notes (e.g. olive oil instead of butter)"
                     value={item.substitution || ''}
                     onChange={(e) => handleItemChange(idx, 'substitution', e.target.value)}
@@ -538,6 +677,8 @@ export default function ShoppingList() {
                     <TrashIcon size={10} color="#dc2626" />
                   </button>
                 </div>
+                ))}
+                </React.Fragment>
               ))}
                 </div>
               </div>
@@ -688,7 +829,7 @@ export default function ShoppingList() {
                         </div>
 
                         <div style={{ fontSize: '0.68rem', color: '#716c62', marginTop: '2px' }}>
-                          <strong>{v.shoppingList?.length || 0} items</strong> &bull; {v.guests} guests
+                          <strong>{v.shoppingList?.length || 0} items</strong> &bull; {servingsText(v)}
                           {dishNames.length > 0 && ` &bull; ${dishNames.slice(0, 2).join(', ')}${dishNames.length > 2 ? '...' : ''}`}
                         </div>
                       </div>

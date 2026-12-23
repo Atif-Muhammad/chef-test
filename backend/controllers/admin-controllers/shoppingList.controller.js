@@ -1,7 +1,19 @@
 const Visit = require('../../models/user-models/Visit');
+const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
+
+// Once a list is shared, the client sees it, so a change is a "Menu Updated" alert for them
+const listSignature = (list = []) =>
+  JSON.stringify((list || []).map((i) => [i.name, Number(i.quantity), i.unit, i.packInfo || '', i.group || '', Boolean(i.isPantry), i.substitution || '', i.notes || '']));
+async function notifySharedListChange(visit, before) {
+  if (!visit.shoppingListShared || listSignature(before) === listSignature(visit.shoppingList)) return;
+  await createNotification(notiTemplates.clientMenuUpdated({ client: { _id: visit.userId }, visit, what: 'your shopping list' })).catch((err) =>
+    console.error('[NOTIFICATION ERROR] Failed to create menu updated notification:', err.message)
+  );
+}
 const {
   generateShoppingListForVisit,
   combineMultipleVisitShoppingLists,
+  mergeWithChefEdits,
 } = require('../../services/shared/shoppingList.service');
 
 exports.getVisitShoppingList = async (req, res, next) => {
@@ -16,6 +28,7 @@ exports.getVisitShoppingList = async (req, res, next) => {
 
     return res.json({
       visitId: visit._id,
+      bookingNumber: visit.bookingNumber,
       visitDate: visit.visitDate,
       adults: visit.adults,
       children: visit.children,
@@ -26,8 +39,9 @@ exports.getVisitShoppingList = async (req, res, next) => {
       chefNotes: visit.chefNotes,
       specialRequests: visit.specialRequests,
       shoppingListShared: visit.shoppingListShared,
+      shoppingRequested: visit.shoppingRequested,
       client: visit.userId,
-      dishes: visit.dishes,
+      dishes: visit.toObject().dishes, // with the names recorded on the booking
       shoppingList: visit.shoppingList,
     });
   } catch (err) {
@@ -37,7 +51,7 @@ exports.getVisitShoppingList = async (req, res, next) => {
 
 /**
  * Regenerates the shopping list using current dish definitions, family-adjusted ingredients,
- * master ingredients, and guests count, while preserving existing custom substitutions and notes.
+ * master ingredients and each dish's servings, while preserving the chef's edits, substitutions and notes.
  */
 exports.regenerateVisitShoppingList = async (req, res, next) => {
   try {
@@ -46,30 +60,15 @@ exports.regenerateVisitShoppingList = async (req, res, next) => {
       return res.status(404).json({ message: 'Booking not found.' });
     }
 
-    // Pass visit.dishes to respect adjustedIngredients overrides without altering master dishes
-    const freshSnapshot = await generateShoppingListForVisit(visit.dishes, visit.guests);
+    // Each dish scaled by its own servings, respecting adjustedIngredients without altering master dishes;
+    // the chef's edited and added lines, substitutions and notes are kept
+    const freshSnapshot = await generateShoppingListForVisit(visit.dishes);
+    const mergedList = mergeWithChefEdits(freshSnapshot, visit.shoppingList);
 
-    // Merge existing substitutions and manual notes if ingredient names match
-    const existingMap = new Map();
-    (visit.shoppingList || []).forEach((item) => {
-      existingMap.set(item.name.toLowerCase().trim(), item);
-    });
-
-    const mergedList = freshSnapshot.map((item) => {
-      const match = existingMap.get(item.name.toLowerCase().trim());
-      if (match) {
-        return {
-          ...item,
-          substitution: match.substitution || '',
-          notes: match.notes || '',
-          adminAdjustment: match.adminAdjustment || false,
-        };
-      }
-      return item;
-    });
-
+    const before = (visit.shoppingList || []).map((i) => (typeof i.toObject === 'function' ? i.toObject() : i));
     visit.shoppingList = mergedList;
     await visit.save();
+    await notifySharedListChange(visit, before);
 
     return res.json({
       message: 'Shopping list successfully recalculated from recipes.',
@@ -95,9 +94,27 @@ exports.updateVisitShoppingList = async (req, res, next) => {
       return res.status(404).json({ message: 'Booking not found.' });
     }
 
+    // Lines the chef added or changed are marked as her adjustments, so a later recalculation keeps them
+    const before = new Map((visit.shoppingList || []).map((i) => [String(i._id), i]));
+    const sameLine = (a, b) =>
+      b &&
+      String(a.name || '').trim() === String(b.name || '').trim() &&
+      Number(a.quantity) === Number(b.quantity) &&
+      String(a.unit || '').trim() === String(b.unit || '').trim() &&
+      String(a.packInfo || '').trim() === String(b.packInfo || '').trim();
+
+    const listBefore = (visit.shoppingList || []).map((i) => (typeof i.toObject === 'function' ? i.toObject() : i));
     // Mutate the isolated snapshot on the visit document
-    visit.shoppingList = shoppingList;
+    visit.shoppingList = shoppingList.map((item) => {
+      const previous = item && item._id ? before.get(String(item._id)) : null;
+      return {
+        ...item,
+        needsCheck: false, // saving the list means she has looked at it
+        adminAdjustment: Boolean(item.adminAdjustment) || !sameLine(item, previous) || Boolean(previous && previous.adminAdjustment),
+      };
+    });
     await visit.save();
+    await notifySharedListChange(visit, listBefore);
 
     return res.json({
       message: 'Shopping list updated for this booking.',
@@ -169,7 +186,9 @@ exports.copyShoppingListFromVisit = async (req, res, next) => {
       name: item.name,
       quantity: item.quantity,
       unit: item.unit,
-      category: item.category,
+      packInfo: item.packInfo || '',
+      group: item.group,
+      isPantry: Boolean(item.isPantry),
       substitution: item.substitution || '',
       notes: item.notes || '',
       adminAdjustment: true,

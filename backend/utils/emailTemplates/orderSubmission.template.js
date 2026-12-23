@@ -1,7 +1,8 @@
 const env = require('../../config/env');
+const { servingsSummary } = require('../servings');
 
 module.exports = ({ user, visit, dishes }) => {
-  const dishList = (dishes || []).map((d) => `- ${d.name} (${d.course || 'main'})`).join('\n');
+  const dishList = (dishes || []).map((d) => `- ${d.name} (${d.course || 'main'})${d.servings ? `, ${d.servings} servings` : ''}`).join('\n');
   const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     month: 'long',
@@ -16,7 +17,7 @@ Hello ${user.name},
 Thank you for selecting your dishes! Chef Missy will personally review your menu and any special requests before confirming your selection.
 
 Date: ${visitDateFormatted}
-Guests: ${visit.adults || 2} Adults, ${visit.children || 0} Children${visit.childrenAges ? ` (Ages: ${visit.childrenAges})` : ''}
+Servings: ${servingsSummary(visit)}
 
 Status: Pending Approval
 
@@ -24,6 +25,7 @@ Selected Dishes (${(dishes || []).length}/7):
 ${dishList}
 
 Special Requests: ${visit.specialRequests || visit.notes || 'None'}
+Shopping: ${visit.shoppingRequested ? 'Chef Missy will shop for you (+AED 50)' : 'You will buy the ingredients yourself'}
 
 What happens next?
 1. Your menu and special requests will be reviewed.

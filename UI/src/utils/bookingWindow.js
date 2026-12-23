@@ -26,3 +26,13 @@ export function earliestBookableDate(now = Date.now()) {
   }
   return null;
 }
+
+/** "Morning" / "Afternoon", or a clock range Chef Missy set such as "4:00 PM – 5:00 PM" (mirrors the backend). */
+export function slotOf(arrivalWindow) {
+  const text = String(arrivalWindow || '').toLowerCase();
+  if (text.includes('afternoon')) return 'Afternoon';
+  const clock = text.match(/^\s*(\d{1,2})(?::\d{2})?\s*(am|pm)?/);
+  if (!clock) return 'Morning';
+  const hour = (Number(clock[1]) % 12) + (clock[2] === 'pm' || (!clock[2] && Number(clock[1]) >= 12) ? 12 : 0);
+  return hour >= 12 ? 'Afternoon' : 'Morning';
+}

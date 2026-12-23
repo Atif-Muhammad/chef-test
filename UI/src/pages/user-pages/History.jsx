@@ -15,9 +15,13 @@ import {
   ChevronRight,
   ChefHat,
 } from 'lucide-react';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
+import { slotOf } from '../../utils/bookingWindow';
+import { reusableMenu, dishLinkId } from '../../utils/pastMenu';
 import { formatArrivalWindow } from '../../utils/formatters';
+import { servingsSummary, dishServings as visitDishServings, clampServings, servingsText } from '../../utils/shopping';
 
 // Skeletons for the selected box details (metrics, dishes, summary & actions)
 function BoxDetailsSkeleton() {
@@ -118,7 +122,7 @@ function BoxDetailsSkeleton() {
 }
 
 export default function History() {
-  const { addToCart, updateCartDetails } = useAuth();
+  const { addToCart, updateCartDetails, showCartNotice } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const targetVisitId = searchParams.get('visitId');
@@ -183,30 +187,26 @@ export default function History() {
     const target = boxToUse || selectedVisit;
     if (!target || !target.dishes) return;
 
-    if (updateCartDetails) {
-      updateCartDetails({
-        guests: target.guests || 2,
-        notes: target.notes || '',
-      });
+    const { available, unavailable } = reusableMenu(target);
+    if (available.length === 0) {
+      showCartNotice('These dishes are no longer available. Please choose from the menu.');
+      return;
     }
-
-    target.dishes.forEach((item) => {
-      const dishObj = item.dishId && typeof item.dishId === 'object' ? item.dishId : {};
-      addToCart({
-        _id: dishObj._id || item.dishId,
-        name: dishObj.name || 'Selected Dish',
-        course: item.course || dishObj.course || 'Main Course',
-        photoUrl: dishObj.photoUrl || '/assets/dish-placeholder.svg',
-        dietary: dishObj.dietary,
-      });
+    updateCartDetails({
+      guests: clampServings(target.guests),
+      notes: target.notes || '',
+      dishServings: Object.fromEntries(available.map(({ dish, servings }) => [dish._id, servings])),
     });
+    // The whole dish goes in, so the Extra Prep limit and allergy warnings work as for any other dish
+    available.forEach(({ dish }) => addToCart(dish));
+    if (unavailable.length) showCartNotice(`No longer available, so not added: ${unavailable.join(', ')}.`);
     navigate('/cart');
   };
 
   const getStatusBadge = (status) => {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
-      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Prepared' },
+      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready' },
       pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
@@ -469,7 +469,7 @@ export default function History() {
                       >
                         <Package size={12} color="#716c62" style={{ flexShrink: 0 }} />
                         <span>
-                          {v.guests || 2} portions &bull; {v.dishes?.length || 0} dishes
+                          {bookingNo(v)} &bull; {servingsText(v)} &bull; {v.dishes?.length || 0} {v.dishes?.length === 1 ? 'dish' : 'dishes'}
                         </span>
                       </div>
 
@@ -485,7 +485,7 @@ export default function History() {
                           }}
                         >
                           <Clock size={11} color="#065f46" style={{ flexShrink: 0 }} />
-                          <span>Preference: {v.arrivalWindow.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}</span>
+                          <span>Preference: {slotOf(v.arrivalWindow)}</span>
                         </div>
                       )}
                     </div>
@@ -639,7 +639,7 @@ export default function History() {
                       Servings
                     </span>
                     <strong className="history-metric-value" style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
-                      {selectedVisit.guests || 2} Portions
+                      {servingsSummary(selectedVisit)}
                     </strong>
                   </div>
                 </div>
@@ -679,7 +679,7 @@ export default function History() {
                     </span>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
                       <strong className="history-metric-value" style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
-                        {selectedVisit.arrivalWindow?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                        {slotOf(selectedVisit.arrivalWindow)}
                       </strong>
                       {/\d/.test(selectedVisit.arrivalWindow || '') && (
                         <span style={{ fontSize: '0.72rem', color: '#524d43', fontWeight: 500 }}>
@@ -725,7 +725,7 @@ export default function History() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     {selectedVisit.dishes?.map((item, idx) => {
                       const dish = item.dishId && typeof item.dishId === 'object' ? item.dishId : {};
-                      const dishId = dish._id || item.dishId;
+                      const dishId = dishLinkId(dish);
                       return (
                         <div
                           key={idx}
@@ -782,6 +782,7 @@ export default function History() {
                               }}
                             >
                               {dish.name || 'Custom Menu Item'}
+                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {visitDishServings(item, selectedVisit)} servings</span>
                             </h4>
                             <p
                               style={{
@@ -936,10 +937,10 @@ export default function History() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#57534e', fontSize: '0.76rem' }}>
                           <Package size={13} color="#716c62" />
-                          <span>Family Portions</span>
+                          <span>Servings</span>
                         </div>
                         <strong style={{ fontSize: '0.82rem', color: '#1a1814' }}>
-                          {selectedVisit.guests || 2}
+                          {servingsSummary(selectedVisit)}
                         </strong>
                       </div>
 
@@ -968,7 +969,7 @@ export default function History() {
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <strong style={{ fontSize: '0.74rem', color: '#1a1814' }}>
-                              {selectedVisit.arrivalWindow.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                              {slotOf(selectedVisit.arrivalWindow)}
                             </strong>
                             {/\d/.test(selectedVisit.arrivalWindow) && (
                               <span style={{ display: 'block', fontSize: '0.67rem', fontWeight: 500, color: 'var(--color-text-muted, #524d43)', marginTop: '1px' }}>

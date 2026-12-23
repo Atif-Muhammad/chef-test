@@ -2,31 +2,41 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, SlidersHorizontal, Edit3, Trash2 } from 'lucide-react';
 import api from '../../config/shared/api';
+import { showAlert } from '../../utils/dialogs';
 import Button from '../../components/shared/Button';
 import FormInput from '../../components/shared/FormInput';
 import CustomSelect from '../../components/shared/CustomSelect';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
 import { ManageIngredientsSkeleton } from '../../components/skeletons';
-import DataTable, { CategoryBadge } from '../../components/shared/DataTable';
+import DataTable from '../../components/shared/DataTable';
 import FilterDrawer from '../../components/shared/FilterDrawer';
 import KebabMenu from '../../components/shared/KebabMenu';
 import { truncateWords } from '../../utils/formatters';
+import { SHOPPING_GROUPS } from '../../utils/shopping';
 import { EditIcon, TrashIcon, WarningIcon, UtensilsIcon, SearchIcon } from '../../components/shared/Icons';
 
-const CATEGORIES = [
-  'Produce',
-  'Meat & Poultry',
-  'Seafood',
-  'Dairy',
-  'Pantry',
-  'Frozen',
-  'Grains & Pasta',
-  'Herbs & Spices',
-  'Oils & Vinegars',
+// Ingredient categories are the client shopping list sections; '' = automatic (guessed from the name)
+const CATEGORIES = SHOPPING_GROUPS;
+const SHOPPING_UNITS = [
+  { value: '', label: 'By weight / volume' },
+  { value: 'pcs', label: 'pcs (pieces)' },
+  { value: 'tin', label: 'tin' },
+  { value: 'pack', label: 'pack' },
+  { value: 'bunch', label: 'bunch' },
 ];
+const EMPTY_FORM = {
+  name: '',
+  category: '',
+  defaultUnit: 'g',
+  aliases: '',
+  isPantry: 'auto',
+  shoppingUnit: '',
+  weightPerUnit: '',
+  packLabel: '',
+};
 
-export const UNITS = ['g', 'kg', 'ml', 'l', 'pcs', 'tbsp', 'tsp', 'bunch'];
+export const UNITS = ['g', 'kg', 'ml', 'l', 'pcs', 'tbsp', 'tsp', 'bunch', 'tin', 'pack', 'clove', 'as needed'];
 
 export default function ManageIngredients() {
   const [search, setSearch] = useState('');
@@ -38,12 +48,7 @@ export default function ManageIngredients() {
   const [editingId, setEditingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    category: 'Produce',
-    defaultUnit: 'g',
-    aliases: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const queryClient = useQueryClient();
   const ingredientsQuery = useQuery({ queryKey: ['/admin/ingredients'] });
@@ -64,12 +69,7 @@ export default function ManageIngredients() {
 
   const handleOpenAdd = () => {
     setEditingId(null);
-    setFormData({
-      name: '',
-      category: 'Produce',
-      defaultUnit: 'g',
-      aliases: '',
-    });
+    setFormData(EMPTY_FORM);
     setIsFormOpen(true);
   };
 
@@ -77,9 +77,13 @@ export default function ManageIngredients() {
     setEditingId(ing._id);
     setFormData({
       name: ing.name,
-      category: ing.category || 'Produce',
+      category: ing.groupIsGuessed ? '' : ing.effectiveGroup,
       defaultUnit: ing.defaultUnit || 'g',
       aliases: (ing.aliases || []).join(', '),
+      isPantry: typeof ing.isPantry === 'boolean' ? String(ing.isPantry) : 'auto',
+      shoppingUnit: ing.shoppingUnit || '',
+      weightPerUnit: ing.weightPerUnit ? String(ing.weightPerUnit) : '',
+      packLabel: ing.packLabel || '',
     });
     setIsFormOpen(true);
   };
@@ -88,12 +92,7 @@ export default function ManageIngredients() {
     if (submitting) return;
     setIsFormOpen(false);
     setEditingId(null);
-    setFormData({
-      name: '',
-      category: 'Produce',
-      defaultUnit: 'g',
-      aliases: '',
-    });
+    setFormData(EMPTY_FORM);
   };
 
   const handleSave = async (e) => {
@@ -101,10 +100,15 @@ export default function ManageIngredients() {
     if (!formData.name.trim()) return;
 
     try {
-      await saveMutation.mutateAsync({ id: editingId, body: formData });
+      const body = {
+        ...formData,
+        isPantry: formData.isPantry === 'auto' ? null : formData.isPantry === 'true',
+        weightPerUnit: formData.weightPerUnit === '' ? 0 : Number(formData.weightPerUnit),
+      };
+      await saveMutation.mutateAsync({ id: editingId, body });
       handleCloseForm();
     } catch (err) {
-      alert(`Save error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Save error: ${err.response?.data?.message || err.message}`);
     }
   };
 
@@ -114,18 +118,19 @@ export default function ManageIngredients() {
       await deleteMutation.mutateAsync(deleteTarget._id);
       setDeleteTarget(null);
     } catch (err) {
-      alert(`Delete error: ${err.response?.data?.message || err.message}`);
+      showAlert(`Delete error: ${err.response?.data?.message || err.message}`);
     }
   };
 
   const filtered = ingredients.filter((i) => {
     const matchesSearch =
       i.name.toLowerCase().includes(search.toLowerCase()) ||
-      (i.category && i.category.toLowerCase().includes(search.toLowerCase())) ||
+      (i.effectiveGroup && i.effectiveGroup.toLowerCase().includes(search.toLowerCase())) ||
       (i.aliases && i.aliases.some((a) => a.toLowerCase().includes(search.toLowerCase())));
 
     const matchesCategory =
-      selectedCategory === 'All' || i.category === selectedCategory;
+      selectedCategory === 'All' ||
+      (selectedCategory === 'Pantry Essentials' ? i.effectivePantry : i.effectiveGroup === selectedCategory);
 
     return matchesSearch && matchesCategory;
   });
@@ -147,8 +152,36 @@ export default function ManageIngredients() {
             <strong style={{ fontSize: '0.80rem', color: 'var(--color-text, #1e1b16)' }}>
               {row.name}
             </strong>
-            <CategoryBadge category={row.category} />
+            <span
+              title={row.groupIsGuessed ? 'Guessed from the name: edit to confirm' : 'Shopping list group'}
+              style={{
+                fontSize: '0.62rem',
+                padding: '1px 6px',
+                borderRadius: '3px',
+                backgroundColor: row.groupIsGuessed ? '#f5f2ec' : '#fef3e2',
+                color: row.groupIsGuessed ? '#716c62' : '#9a5b13',
+                border: row.groupIsGuessed ? '1px dashed #dcd5ca' : '1px solid transparent',
+                fontWeight: 600,
+              }}
+            >
+              {row.effectiveGroup}
+              {row.groupIsGuessed ? ' (auto)' : ''}
+            </span>
+            {row.effectivePantry && (
+              <span
+                title={row.pantryIsGuessed ? 'Guessed from the name: edit to confirm' : 'Listed under Pantry Essentials'}
+                style={{ fontSize: '0.62rem', padding: '1px 6px', borderRadius: '3px', backgroundColor: '#ecfdf5', color: '#065f46', fontWeight: 600 }}
+              >
+                Pantry{row.pantryIsGuessed ? ' (auto)' : ''}
+              </span>
+            )}
           </div>
+          {row.shoppingUnit && (
+            <span style={{ fontSize: '0.66rem', color: '#4a453e', display: 'block', marginTop: '2px' }}>
+              Bought as: {row.packLabel || row.shoppingUnit}
+              {row.weightPerUnit ? ` · ${row.weightPerUnit} ${row.defaultUnit === 'ml' || row.defaultUnit === 'l' ? 'ml' : 'g'} each` : ''}
+            </span>
+          )}
           <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted, #716c62)', display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
             Default unit:
             <code
@@ -306,6 +339,7 @@ export default function ManageIngredients() {
               options={[
                 { value: 'All', label: 'All Categories' },
                 ...CATEGORIES.map((c) => ({ value: c, label: c })),
+                { value: 'Pantry Essentials', label: 'Pantry Essentials' },
               ]}
               style={{ width: '100%' }}
               triggerStyle={{ height: '34px' }}
@@ -398,10 +432,10 @@ export default function ManageIngredients() {
             <div className="dialog-grid-2col">
               <div>
                 <CustomSelect
-                  label="Category"
+                  label="Shopping List Group"
                   value={formData.category}
                   onChange={(val) => setFormData({ ...formData, category: val })}
-                  options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                  options={[{ value: '', label: 'Automatic (from the name)' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]}
                 />
               </div>
               <div>
@@ -413,6 +447,52 @@ export default function ManageIngredients() {
                 />
               </div>
             </div>
+
+            <div className="dialog-grid-2col">
+              <div>
+                <CustomSelect
+                  label="Pantry Item"
+                  value={formData.isPantry}
+                  onChange={(val) => setFormData({ ...formData, isPantry: val })}
+                  options={[
+                    { value: 'auto', label: 'Automatic (from the name)' },
+                    { value: 'true', label: 'Yes: list under Pantry Essentials' },
+                    { value: 'false', label: 'No: main shopping list' },
+                  ]}
+                />
+              </div>
+              <div>
+                <CustomSelect
+                  label="Shopping Unit"
+                  value={formData.shoppingUnit}
+                  onChange={(val) => setFormData({ ...formData, shoppingUnit: val })}
+                  options={SHOPPING_UNITS}
+                />
+              </div>
+            </div>
+
+            {formData.shoppingUnit && (
+              <div className="dialog-grid-2col">
+                <FormInput
+                  label={`Weight per ${formData.shoppingUnit} (${formData.defaultUnit === 'ml' || formData.defaultUnit === 'l' ? 'ml' : 'g'})`}
+                  type="number"
+                  min="0"
+                  value={formData.weightPerUnit}
+                  onChange={(e) => setFormData({ ...formData, weightPerUnit: e.target.value })}
+                  placeholder="e.g. 150 for an onion, 400 for a tin"
+                  helperText="Recipe amounts are combined first, then turned into this unit: 350 g onion becomes 3 pcs (≈450 g)."
+                  style={{ marginBottom: 0 }}
+                />
+                <FormInput
+                  label="Pack Label (optional)"
+                  value={formData.packLabel}
+                  onChange={(e) => setFormData({ ...formData, packLabel: e.target.value })}
+                  placeholder='e.g. 1 tin (400 g)'
+                  helperText="The text in brackets is shown after the count."
+                  style={{ marginBottom: 0 }}
+                />
+              </div>
+            )}
 
             <div>
               <FormInput

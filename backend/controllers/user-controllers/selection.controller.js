@@ -1,11 +1,52 @@
-const { isSlotBookable } = require('../../utils/bookingWindow');
+const { isSlotBookable, slotFromWindow } = require('../../utils/bookingWindow');
 const Visit = require('../../models/user-models/Visit');
 const Dish = require('../../models/shared/Dish');
 const User = require('../../models/user-models/User');
-const { generateShoppingListForVisit } = require('../../services/shared/shoppingList.service');
-const { sendSubmissionConfirmation, sendAdminNewOrderAlert } = require('../../services/shared/email.service');
+const { generateShoppingListForVisit, rebuildShoppingList, MIN_SERVINGS, MAX_SERVINGS } = require('../../services/shared/shoppingList.service');
+const {
+  sendSubmissionConfirmation,
+  sendAdminNewOrderAlert,
+  sendAdminMenuChanged,
+  sendAdminChangeRequest,
+  sendAdminDateRequest,
+} = require('../../services/shared/email.service');
+
+/**
+ * What a client changed when re-submitting a menu they had already sent, in plain words for Chef Missy.
+ * `before` is a snapshot of the booking taken before it was overwritten.
+ */
+async function describeMenuChanges(before, visit, dishMap) {
+  const changes = [];
+  const prev = new Map(before.dishes.map((d) => [String(d.dishId), d.servings]));
+  const next = new Map(visit.dishes.map((d) => [String(d.dishId), d.servings]));
+  const removedIds = [...prev.keys()].filter((id) => !next.has(id));
+  const removedNames = removedIds.length
+    ? (await Dish.find({ _id: { $in: removedIds } }).select('name').lean()).map((d) => d.name)
+    : [];
+  const nameOf = (id) => dishMap.get(id)?.name || 'a dish';
+  for (const [id, servings] of next) {
+    if (!prev.has(id)) changes.push(`Added ${nameOf(id)} (${servings} servings)`);
+    else if (prev.get(id) !== servings) changes.push(`${nameOf(id)}: ${prev.get(id) || '?'} → ${servings} servings`);
+  }
+  removedNames.forEach((n) => changes.push(`Removed ${n}`));
+  if (before.visitDate && new Date(before.visitDate).toDateString() !== new Date(visit.visitDate).toDateString()) {
+    changes.push(`Date moved to ${new Date(visit.visitDate).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}`);
+  }
+  if ((before.arrivalWindow || '') !== (visit.arrivalWindow || '')) changes.push(`Time slot: ${visit.arrivalWindow || 'not set'}`);
+  if (Boolean(before.shoppingRequested) !== Boolean(visit.shoppingRequested)) {
+    changes.push(visit.shoppingRequested ? 'Now asks you to shop (+AED 50)' : 'No longer asks you to shop');
+  }
+  if ((before.specialRequests || '') !== (visit.specialRequests || '')) changes.push('Special requests updated');
+  return changes.length ? changes : ['Re-submitted with no changes'];
+}
 const { checkAllergyConflicts } = require('../../services/shared/allergyFlag.service');
 const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
+const { getAppSettings, whatsappLink } = require('../../services/shared/appSettings.service');
+const { withinNotice, POLICY_TEXT } = require('../../utils/visitPolicy');
+const { isMenuSubmitted } = require('../../utils/menuState');
+
+const contactMessage = (link) =>
+  link ? 'Please contact Chef Missy on WhatsApp to arrange a date.' : 'Please contact Chef Missy to arrange a date.';
 
 // Helper to calculate date range across UTC and local timezones
 function getDateBounds(dateStr) {
@@ -37,6 +78,8 @@ exports.createVisitSelection = async (req, res, next) => {
       childrenAges = '',
       specialRequests = '',
       notes = '',
+      servings,
+      shoppingRequested = false,
       dishes,
     } = req.body;
 
@@ -63,6 +106,37 @@ exports.createVisitSelection = async (req, res, next) => {
       });
     }
 
+    // Booking-requests switch: while off, clients plan only on a date Chef Missy reserved (invitation link)
+    // or on a booking they already have; a brand-new date needs her first
+    const settings = await getAppSettings();
+    if (!targetVisit) {
+      if (!settings.allowDateRequests) {
+        const link = whatsappLink(settings.whatsappNumber);
+        return res.status(409).json({ message: contactMessage(link), code: 'DATE_REQUESTS_OFF', whatsappLink: link, field: 'visitDate' });
+      }
+    }
+
+    if (targetVisit && !['pending', 'confirmed'].includes(targetVisit.status)) {
+      return res.status(409).json({ message: `This menu is ${targetVisit.status} and can no longer be changed.` });
+    }
+
+    // One submission per booking: afterwards the client asks for changes from the menu page
+    if (isMenuSubmitted(targetVisit)) {
+      return res.status(409).json({
+        message: 'This menu was already submitted. To change it, open the menu and use "Request a change".',
+        code: 'ALREADY_SUBMITTED',
+      });
+    }
+
+    // The date and time are Chef Missy's on bookings she reserved, and on every booking while date requests are
+    // off: whatever the client sends, the booking keeps its own. An open time ("to be confirmed") can be filled in.
+    let slot = arrivalWindow;
+    if (targetVisit && (targetVisit.scheduledByAdmin || !settings.allowDateRequests)) {
+      parsedDate = targetVisit.visitDate;
+      const fixed = String(targetVisit.arrivalWindow || '').trim();
+      if (fixed && !/confirm|tbd|pending/i.test(fixed)) slot = fixed;
+    }
+
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     if (isNaN(parsedDate.getTime()) || parsedDate < todayStart) {
@@ -70,7 +144,7 @@ exports.createVisitSelection = async (req, res, next) => {
     }
 
     // 48-hour rule against the chosen slot's start in Dubai time (relaxed if Chef Missy scheduled the date herself)
-    if (!isSlotBookable(parsedDate, arrivalWindow) && (!targetVisit || !targetVisit.scheduledByAdmin)) {
+    if (!isSlotBookable(parsedDate, slot) && (!targetVisit || !targetVisit.scheduledByAdmin)) {
       return res.status(400).json({
         message: 'Please select a date and time slot at least 48 hours in advance.',
       });
@@ -78,11 +152,33 @@ exports.createVisitSelection = async (req, res, next) => {
 
     const adultsNum = Math.max(1, parseInt(adults, 10) || 2);
     const childrenNum = Math.max(0, parseInt(children, 10) || 0);
-    const guestsNum = adultsNum + childrenNum;
 
     if (!Array.isArray(dishes) || dishes.length === 0) {
       return res.status(400).json({ message: 'At least one dish must be selected.' });
     }
+
+    // Servings: a starting number for the menu, then each dish 2-6 on its own
+    const readServings = (value, fallback) => {
+      if (value === undefined || value === null || value === '') return fallback;
+      const n = Number(value);
+      return Number.isInteger(n) ? n : NaN;
+    };
+    const startingServings = readServings(servings, MIN_SERVINGS);
+    const dishServings = dishes.map((d) => readServings(d && d.servings, startingServings));
+    const allServings = [startingServings, ...dishServings];
+    if (allServings.some((n) => Number.isNaN(n))) {
+      return res.status(400).json({ message: 'Servings must be a whole number.', field: 'servings' });
+    }
+    if (allServings.some((n) => n > MAX_SERVINGS)) {
+      return res.status(400).json({
+        message: `For more than ${MAX_SERVINGS} servings, please contact Chef Missy.`,
+        field: 'servings',
+      });
+    }
+    if (allServings.some((n) => n < MIN_SERVINGS)) {
+      return res.status(400).json({ message: `Minimum ${MIN_SERVINGS} servings per dish.`, field: 'servings' });
+    }
+    const guestsNum = startingServings;
 
     // Maximum 7 dishes total limit per visit (Requirement 2 & 14)
     if (dishes.length > 7) {
@@ -92,7 +188,13 @@ exports.createVisitSelection = async (req, res, next) => {
     }
 
     const dishIds = dishes.map((d) => d.dishId);
-    const dbDishes = await Dish.find({ _id: { $in: dishIds }, isPublished: true });
+    // Dishes already on this booking stay allowed even if hidden: custom dishes Chef Missy added, or ones
+    // unpublished since
+    const alreadyOn = new Map((targetVisit?.dishes || []).map((d) => [String(d.dishId), d.toObject()]));
+    const dbDishes = await Dish.find({
+      _id: { $in: dishIds },
+      $or: [{ isPublished: true }, { _id: { $in: [...alreadyOn.keys()] } }],
+    });
 
     if (dbDishes.length !== dishIds.length) {
       return res.status(400).json({ message: 'One or more selected dishes are invalid or unpublished.' });
@@ -115,8 +217,32 @@ exports.createVisitSelection = async (req, res, next) => {
       });
     }
 
-    // Generate isolated shopping list snapshot
-    const shoppingListSnapshot = await generateShoppingListForVisit(dishIds, guestsNum);
+    const visitDishes = dishes.map((d, i) => ({
+      dishId: d.dishId,
+      course: dishMap.get(d.dishId.toString()).type || 'main',
+      servings: dishServings[i],
+      // Chef Missy's own changes to a dish survive a re-submission
+      ...(({ dishName, adjustedIngredients, allergens, customNotes } = {}) => ({ dishName, adjustedIngredients, allergens, customNotes }))(
+        alreadyOn.get(String(d.dishId))
+      ),
+    }));
+
+    // Isolated shopping list snapshot, each dish scaled by its own servings; her list edits are kept
+    const shoppingListSnapshot = alreadyOn.size
+      ? await rebuildShoppingList([...alreadyOn.values()], visitDishes, targetVisit.shoppingList)
+      : await generateShoppingListForVisit(visitDishes);
+
+    // Snapshot before overwriting: a booking that already had dishes is a menu CHANGE, not a new menu
+    const before =
+      targetVisit && Array.isArray(targetVisit.dishes) && targetVisit.dishes.length > 0
+        ? {
+            dishes: targetVisit.dishes.map((d) => ({ dishId: d.dishId, servings: d.servings })),
+            visitDate: targetVisit.visitDate,
+            arrivalWindow: targetVisit.arrivalWindow,
+            shoppingRequested: targetVisit.shoppingRequested,
+            specialRequests: targetVisit.specialRequests,
+          }
+        : null;
 
     let visit;
     if (targetVisit) {
@@ -127,17 +253,17 @@ exports.createVisitSelection = async (req, res, next) => {
       targetVisit.children = childrenNum;
       targetVisit.childrenAges = childrenAges.trim();
       targetVisit.guests = guestsNum;
-      if (arrivalWindow && arrivalWindow.trim()) {
-        targetVisit.arrivalWindow = arrivalWindow.trim();
+      if (slot && slot.trim()) {
+        targetVisit.arrivalWindow = slot.trim();
       }
       targetVisit.specialRequests = specialRequests.trim() || notes.trim();
       targetVisit.notes = notes.trim();
-      targetVisit.dishes = dishes.map((d) => ({
-        dishId: d.dishId,
-        course: dishMap.get(d.dishId.toString()).type || 'main',
-      }));
+      targetVisit.dishes = visitDishes;
       targetVisit.shoppingList = shoppingListSnapshot;
+      targetVisit.shoppingRequested = shoppingRequested === true;
+      targetVisit.shoppingListShared = false; // back to review: private again until she approves
       targetVisit.status = 'pending';
+      targetVisit.submittedAt = new Date();
       targetVisit.reminderSent = false;
       await targetVisit.save();
       visit = targetVisit;
@@ -149,42 +275,57 @@ exports.createVisitSelection = async (req, res, next) => {
         children: childrenNum,
         childrenAges: childrenAges.trim(),
         guests: guestsNum,
-        arrivalWindow: (arrivalWindow || '').trim(),
+        arrivalWindow: (slot || '').trim(),
         specialRequests: specialRequests.trim() || notes.trim(),
         notes: notes.trim(),
         preparedBy: 'Chef Missy',
-        dishes: dishes.map((d) => ({
-          dishId: d.dishId,
-          course: dishMap.get(d.dishId.toString()).type || 'main',
-        })),
+        dishes: visitDishes,
         shoppingList: shoppingListSnapshot,
+        shoppingRequested: shoppingRequested === true,
         status: 'pending',
+        submittedAt: new Date(),
         reminderSent: false,
       });
     }
 
     // Allergy conflict check
     const user = await User.findById(req.user.id);
-    const allergyWarnings = checkAllergyConflicts(dbDishes, user ? user.allergies : []);
+    const allergyWarnings = checkAllergyConflicts(
+      dbDishes.map((d) => ({ _id: d._id, name: d.name, allergens: alreadyOn.get(String(d._id))?.allergens || d.allergens })),
+      user ? user.allergies : []
+    );
 
     // Emails + notifications are awaited (in parallel) so they finish before the response on serverless hosts;
     // each failure is only logged and never fails the submission.
+    const changes = before ? await describeMenuChanges(before, visit, dishMap) : null;
     if (user) {
-      const emailDishes = dishes.map((d) => ({
+      const emailDishes = visitDishes.map((d) => ({
         name: dishMap.get(d.dishId.toString()).name,
-        course: dishMap.get(d.dishId.toString()).type || 'main',
+        course: d.course,
+        servings: d.servings,
       }));
       await Promise.all([
         sendSubmissionConfirmation(user, visit, emailDishes).catch((err) =>
           console.error('[EMAIL ERROR] Failed to send confirmation email:', err.message)
         ),
-        sendAdminNewOrderAlert(user, visit, emailDishes).catch((err) =>
-          console.error('[EMAIL ERROR] Failed to send admin new order email:', err.message)
-        ),
-        // In-system notifications: Admin alert (deep-linked) and client confirmation
-        createNotification(notiTemplates.adminNewOrder({ client: user, visit, dishes })).catch((err) =>
-          console.error('Failed to create admin order notification:', err.message)
-        ),
+        // Chef Missy: "new menu" the first time, "menu changed" (with what changed) on a re-submission
+        ...(changes
+          ? [
+              sendAdminMenuChanged({ client: user, visit, dishes: emailDishes, changes }).catch((err) =>
+                console.error('[EMAIL ERROR] Failed to send admin menu changed email:', err.message)
+              ),
+              createNotification(notiTemplates.adminMenuChanged({ client: user, visit, changes })).catch((err) =>
+                console.error('Failed to create admin menu changed notification:', err.message)
+              ),
+            ]
+          : [
+              sendAdminNewOrderAlert(user, visit, emailDishes).catch((err) =>
+                console.error('[EMAIL ERROR] Failed to send admin new order email:', err.message)
+              ),
+              createNotification(notiTemplates.adminNewOrder({ client: user, visit, dishes })).catch((err) =>
+                console.error('Failed to create admin order notification:', err.message)
+              ),
+            ]),
         createNotification(notiTemplates.clientOrderSubmitted({ client: user, visit })).catch((err) =>
           console.error('Failed to create client order notification:', err.message)
         ),
@@ -202,14 +343,15 @@ exports.createVisitSelection = async (req, res, next) => {
 
 /**
  * Client-safe view of a visit: the shopping list stays hidden until Chef Missy shares it, and per-dish
- * recipe adjustments (exact ingredient quantities) never leave the admin side.
+ * recipe adjustments (exact ingredient quantities) and the chef's private notes never leave the admin side.
  */
 function toClientVisit(visit) {
   if (!visit) return visit;
   const obj = typeof visit.toObject === 'function' ? visit.toObject() : { ...visit };
   if (!obj.shoppingListShared) delete obj.shoppingList;
+  else obj.shoppingList = (obj.shoppingList || []).map(({ needsCheck, adminAdjustment, ...rest }) => rest);
   if (Array.isArray(obj.dishes)) {
-    obj.dishes = obj.dishes.map(({ adjustedIngredients, ...rest }) => rest);
+    obj.dishes = obj.dishes.map(({ adjustedIngredients, customNotes, ...rest }) => rest);
   }
   return obj;
 }
@@ -228,7 +370,7 @@ exports.getVisitHistory = async (req, res, next) => {
       .sort({ visitDate: -1 })
       .populate({
         path: 'dishes.dishId',
-        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel',
+        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
       });
 
     if (isPaginated) {
@@ -236,7 +378,7 @@ exports.getVisitHistory = async (req, res, next) => {
     }
 
     const visits = await findQuery.select(
-      '_id visitDate adults children guests arrivalWindow status dishes chefNotes notes specialRequests cancellationReason cancelledBy createdAt'
+      '_id bookingNumber visitDate adults children guests arrivalWindow status dishes chefNotes notes specialRequests cancellationReason cancelledBy shoppingRequested shoppingListShared changeRequests scheduledByAdmin submittedAt createdAt'
     );
 
     return res.json({
@@ -264,7 +406,7 @@ exports.getVisitByDate = async (req, res, next) => {
       status: { $ne: 'cancelled' },
     }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {
@@ -303,7 +445,7 @@ exports.getVisitById = async (req, res, next) => {
     const { id } = req.params;
     const visit = await Visit.findOne({ _id: id, userId: req.user.id }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {
@@ -316,32 +458,124 @@ exports.getVisitById = async (req, res, next) => {
   }
 };
 
-exports.cancelVisitSelection = async (req, res, next) => {
+/**
+ * Booking settings the planner needs: whether clients may pick their own date, how to reach Chef Missy,
+ * and the change/cancellation policy.
+ */
+exports.getBookingConfig = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { reason } = req.body;
+    const settings = await getAppSettings();
+    return res.json({
+      allowDateRequests: settings.allowDateRequests,
+      whatsappLink: whatsappLink(settings.whatsappNumber),
+      policyText: POLICY_TEXT,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    const visit = await Visit.findOne({ _id: id, userId: req.user.id });
+/**
+ * "Request a change" on a submitted menu: a short message to Chef Missy (in-app alert for her).
+ */
+exports.requestVisitChange = async (req, res, next) => {
+  try {
+    const message = String(req.body?.message || '').trim();
+    if (!message) {
+      return res.status(400).json({ message: 'Please tell Chef Missy what you would like to change.', field: 'message' });
+    }
+    if (message.length > 500) {
+      return res.status(400).json({ message: 'Please keep your message under 500 characters.', field: 'message' });
+    }
+
+    const visit = await Visit.findOne({ _id: req.params.id, userId: req.user.id });
     if (!visit) {
       return res.status(404).json({ message: 'Booking not found.' });
     }
-
-    if (visit.status === 'completed') {
-      return res.status(400).json({ message: 'Completed menus cannot be cancelled.' });
+    if (['cancelled', 'completed'].includes(visit.status)) {
+      return res.status(400).json({ message: `This menu is ${visit.status} and can no longer be changed.` });
     }
-    if (visit.status === 'cancelled') {
-      return res.status(400).json({ message: 'This menu has already been cancelled.' });
+    if (withinNotice(visit)) {
+      const link = whatsappLink((await getAppSettings()).whatsappNumber);
+      return res.status(409).json({ message: POLICY_TEXT, code: 'WITHIN_NOTICE', whatsappLink: link });
+    }
+    if ((visit.changeRequests || []).filter((r) => r.kind !== 'date' && r.status === 'open').length >= 3) {
+      return res.status(429).json({ message: 'Chef Missy already has your earlier requests. She will be in touch soon.' });
     }
 
-    visit.status = 'cancelled';
-    visit.cancelledBy = 'client';
-    visit.cancellationReason = reason ? reason.trim() : 'Cancelled by client';
+    visit.changeRequests.push({ message });
     await visit.save();
 
-    return res.json({
-      message: 'Menu successfully cancelled.',
+    const client = await User.findById(req.user.id).select('name email');
+    await Promise.all([
+      createNotification(notiTemplates.adminChangeRequest({ client, visit, message })).catch((err) =>
+        console.error('[NOTIFICATION ERROR] Failed to create change request notification:', err.message)
+      ),
+      sendAdminChangeRequest({ client, visit, message }).catch((err) =>
+        console.error('[EMAIL ERROR] Failed to send change request email:', err.message)
+      ),
+    ]);
+
+    return res.status(201).json({
+      message: 'Your request has been sent to Chef Missy.',
       visit: toClientVisit(visit),
     });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * "Request a new date": the reservation keeps its date until Chef Missy accepts.
+ * One open request per booking; asking again replaces it.
+ */
+exports.requestNewDate = async (req, res, next) => {
+  try {
+    const { date, slot } = req.body || {};
+    const note = String(req.body?.note || '').trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+    const preferredDate = match ? new Date(`${date}T00:00:00.000Z`) : null;
+    if (!preferredDate || isNaN(preferredDate.getTime()) || preferredDate.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ message: 'Please choose a valid date.', field: 'date' });
+    }
+    if (!['Morning', 'Afternoon'].includes(slot)) {
+      return res.status(400).json({ message: 'Please choose Morning or Afternoon.', field: 'slot' });
+    }
+    if (note.length > 500) {
+      return res.status(400).json({ message: 'Please keep your note under 500 characters.', field: 'note' });
+    }
+
+    const visit = await Visit.findOne({ _id: req.params.id, userId: req.user.id });
+    if (!visit) return res.status(404).json({ message: 'Booking not found.' });
+    if (!['pending', 'confirmed'].includes(visit.status)) {
+      return res.status(400).json({ message: `This menu is ${visit.status} and its date can no longer be changed.` });
+    }
+    if (withinNotice(visit)) {
+      const link = whatsappLink((await getAppSettings()).whatsappNumber);
+      return res.status(409).json({ message: POLICY_TEXT, code: 'WITHIN_NOTICE', whatsappLink: link });
+    }
+    if (!isSlotBookable(preferredDate, slot)) {
+      return res.status(400).json({ message: 'Please select a date and time slot at least 48 hours in advance.', field: 'date' });
+    }
+    if (new Date(visit.visitDate).toISOString().slice(0, 10) === date && slotFromWindow(visit.arrivalWindow) === slot) {
+      return res.status(400).json({ message: 'That is your current date and time. Please choose another.', field: 'date' });
+    }
+
+    visit.changeRequests = visit.changeRequests.filter((r) => !(r.kind === 'date' && r.status === 'open'));
+    visit.changeRequests.push({ kind: 'date', message: note, preferredDate, preferredSlot: slot });
+    await visit.save();
+    const request = visit.changeRequests[visit.changeRequests.length - 1];
+
+    const client = await User.findById(req.user.id).select('name email');
+    await Promise.all([
+      createNotification(notiTemplates.adminDateRequest({ client, visit, request })).catch((err) =>
+        console.error('[NOTIFICATION ERROR] Failed to create date request notification:', err.message)
+      ),
+      sendAdminDateRequest({ client, visit, request }).catch((err) =>
+        console.error('[EMAIL ERROR] Failed to send date request email:', err.message)
+      ),
+    ]);
+    return res.status(201).json({ message: 'Your request has been sent to Chef Missy.', visit: toClientVisit(visit) });
   } catch (err) {
     next(err);
   }

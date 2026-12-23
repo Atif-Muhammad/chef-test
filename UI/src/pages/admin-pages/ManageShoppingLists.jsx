@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { Clock, Layers, SlidersHorizontal, Eye, Copy, ArrowLeft, ClipboardList } from 'lucide-react';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
+import { showAlert } from '../../utils/dialogs';
+import { servingsSummary, servingsText } from '../../utils/shopping';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -98,7 +101,7 @@ export default function ManageShoppingLists() {
     return () => clearTimeout(timer);
   }, [activeTab, startDate, endDate, search, selectedStatus]);
 
-  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null });
+  const visitsQuery = useQuery({ queryKey: ['/admin/visits', visitParams], enabled: visitParams !== null, placeholderData: keepPreviousData });
   const visits = visitsQuery.data?.visits || [];
   const loading = visitParams === null || visitsQuery.isLoading;
 
@@ -153,14 +156,14 @@ export default function ManageShoppingLists() {
         )}! You can open and edit this list anytime.`
       );
     } catch (err) {
-      alert(`Copy failed: ${err.response?.data?.message || err.message}`);
+      showAlert(`Copy failed: ${err.response?.data?.message || err.message}`);
     }
   };
 
   // Handle Multi-Visit Combined List
   const handleGenerateCombined = async (idsToCombine = selectedIds) => {
     if (idsToCombine.length === 0) {
-      alert('Please select at least one booking using the row checkboxes.');
+      showAlert('Please select at least one booking using the row checkboxes.', { title: 'No bookings selected' });
       return;
     }
 
@@ -169,7 +172,7 @@ export default function ManageShoppingLists() {
       const res = await combinedMutation.mutateAsync(idsToCombine);
       setCombinedData(res.data);
     } catch (err) {
-      alert(`Consolidation failed: ${err.response?.data?.message || err.message}`);
+      showAlert(`Consolidation failed: ${err.response?.data?.message || err.message}`);
       setCombinedModalOpen(false);
     }
   };
@@ -183,7 +186,7 @@ export default function ManageShoppingLists() {
       const dishNames = (v.dishes || [])
         .map((d) => (d.dishId && typeof d.dishId === 'object' ? d.dishId.name : ''))
         .join(' ');
-      return cName.toLowerCase().includes(q) || dishNames.toLowerCase().includes(q);
+      return bookingNo(v).toLowerCase().includes(q) || cName.toLowerCase().includes(q) || dishNames.toLowerCase().includes(q);
     })
     .sort((a, b) => {
       // Prioritize same client
@@ -263,6 +266,7 @@ export default function ManageShoppingLists() {
                   {clientName}
                 </span>
               )}
+              <span title="Booking number" style={{ fontSize: '0.68rem', fontFamily: 'monospace', fontWeight: 700, color: '#2e3b12' }}>{bookingNo(v)}</span>
               <span style={{ fontSize: '0.68rem', color: '#57534e' }}>• {dateStr}</span>
               <span
                 style={{
@@ -437,7 +441,7 @@ export default function ManageShoppingLists() {
           <SearchIcon size={13} color="#9ca3af" />
           <input
             type="text"
-            placeholder="Search client, dishes, notes..."
+            placeholder="Search booking number, client, dishes, notes..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -707,7 +711,7 @@ export default function ManageShoppingLists() {
                 Target Appointment: {formatLocalDate(copyModalVisit.visitDate, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
               </div>
               <div style={{ color: '#716c62', fontSize: '0.70rem' }}>
-                Menu: {(copyModalVisit.dishes || []).map((d) => d.dishId?.name || 'Dish').join(', ') || 'No dishes specified'} &bull; {copyModalVisit.guests || 2} Guests
+                Menu: {(copyModalVisit.dishes || []).map((d) => d.dishId?.name || 'Dish').join(', ') || 'No dishes specified'} &bull; {servingsText(copyModalVisit)}
               </div>
             </div>
 
@@ -857,7 +861,7 @@ export default function ManageShoppingLists() {
                           Menu: {dishNames.join(', ') || 'Custom Menu'}
                         </div>
                         <div style={{ fontSize: '0.64rem', color: '#8c857b', marginTop: '1px' }}>
-                          {v.shoppingList?.length || 0} scaled ingredients &bull; {v.guests || 2} guests
+                          {v.shoppingList?.length || 0} scaled ingredients &bull; {servingsText(v)}
                         </div>
                       </div>
 

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, SlidersHorizontal, Eye, Edit3, Trash2, FileSpreadsheet } from 'lucide-react';
+import { ageLabel } from '../../utils/ageGroups';
 import api from '../../config/shared/api';
+import { askConfirm, showAlert } from '../../utils/dialogs';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -146,7 +148,7 @@ export default function ManageDishes() {
       const res = await api.patch('/admin/dishes/bulk-status', { ...bulkTarget(), isPublished, dryRun: true });
       setBulkConfirm({ isPublished, preview: res.data });
     } catch (err) {
-      alert(err.message || 'Could not prepare the bulk update.');
+      showAlert(err.message || 'Could not prepare the bulk update.');
     } finally {
       setBulkBusy(false);
     }
@@ -160,7 +162,7 @@ export default function ManageDishes() {
       refreshDishes();
       queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/admin/analytics') });
     } catch (err) {
-      alert(err.message || 'Bulk update failed.');
+      showAlert(err.message || 'Bulk update failed.');
     } finally {
       setBulkBusy(false);
     }
@@ -231,7 +233,20 @@ export default function ManageDishes() {
       }
       setDeleteTarget(null);
     } catch (err) {
-      alert(`Delete failed: ${err.message}`);
+      showAlert(`Delete failed: ${err.message}`);
+    }
+  };
+
+  // A custom dish becomes an inactive catalogue dish, so photo and description can be added before activating it
+  const convertToCatalogue = async (dish) => {
+    const ok = await askConfirm(`"${dish.name}" starts as Inactive, so clients won't see it until you activate it.`, { title: 'Convert to catalogue dish?', confirmText: 'Convert' });
+    if (!ok) return;
+    try {
+      await api.put(`/admin/dishes/${dish._id}`, { isCustom: false });
+      navigate(`/admin/dishes/edit/${dish._id}`);
+      queryClient.invalidateQueries({ queryKey: ['/admin/dishes'] });
+    } catch (err) {
+      showAlert(`Could not convert the dish: ${err.message}`);
     }
   };
 
@@ -252,7 +267,7 @@ export default function ManageDishes() {
       }
       setStatusToggleTarget(null);
     } catch (err) {
-      alert(`Status update failed: ${err.message}`);
+      showAlert(`Status update failed: ${err.message}`);
     }
   };
 
@@ -294,6 +309,7 @@ export default function ManageDishes() {
     { value: '', label: 'All Statuses' },
     { value: 'active', label: 'Active' },
     { value: 'inactive', label: 'Inactive' },
+    { value: 'custom', label: 'Custom dishes (hidden)' },
   ];
 
   const resetFilters = () => {
@@ -375,7 +391,13 @@ export default function ManageDishes() {
                   {row.name}
                 </button>
                 <CategoryBadge category={row.categoryId?.name || row.course} />
-                <StatusBadge active={row.isPublished} activeText="Active" inactiveText="Inactive" />
+                {row.isCustom ? (
+                  <span title="Made for a client's menu. Hidden from the catalogue." style={{ fontSize: '0.6rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#eff6ff', color: '#1e40af', border: '1px solid #bfdbfe' }}>
+                    Custom
+                  </span>
+                ) : (
+                  <StatusBadge active={row.isPublished} activeText="Active" inactiveText="Inactive" />
+                )}
                 {(row.reviewFlags || []).map((flag) => (
                   <span
                     key={flag}
@@ -431,11 +453,17 @@ export default function ManageDishes() {
               icon: <Edit3 size={13} />,
               onClick: () => navigate(`/admin/dishes/edit/${row._id}`),
             },
-            {
-              label: row.isPublished ? 'Deactivate' : 'Activate',
-              icon: <CheckCircleIcon size={13} color={row.isPublished ? '#d97706' : '#15803d'} />,
-              onClick: () => togglePublished(row),
-            },
+            row.isCustom
+              ? {
+                  label: 'Convert to Catalogue Dish',
+                  icon: <CheckCircleIcon size={13} color="#15803d" />,
+                  onClick: () => convertToCatalogue(row),
+                }
+              : {
+                  label: row.isPublished ? 'Deactivate' : 'Activate',
+                  icon: <CheckCircleIcon size={13} color={row.isPublished ? '#d97706' : '#15803d'} />,
+                  onClick: () => togglePublished(row),
+                },
             {
               label: 'Delete Dish',
               icon: <Trash2 size={13} />,
@@ -684,10 +712,16 @@ export default function ManageDishes() {
         columns={columns}
         data={dishes}
         selectable={true}
-        selectedIds={selectedIds}
+        // "Select all matching" covers dishes not loaded yet, so every row that loads later shows as ticked
+        selectedIds={selectAllMatching ? dishes.map((d) => d._id) : selectedIds}
         style={{ boxShadow: 'none' }}
         onSelectRow={(id) => {
-          setSelectAllMatching(false);
+          if (selectAllMatching) {
+            // Unticking one row leaves an explicit selection of the loaded rows minus that one
+            setSelectAllMatching(false);
+            setSelectedIds(dishes.map((d) => d._id).filter((item) => item !== id));
+            return;
+          }
           setSelectedIds((prev) =>
             prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
           );
@@ -1043,9 +1077,9 @@ export default function ManageDishes() {
                   </div>
 
                   <div style={{ padding: '6px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid #ede8df' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#716c62', display: 'block' }}>Kids Friendly</span>
+                    <span style={{ fontSize: '0.64rem', color: '#716c62', display: 'block' }}>Suitable Ages</span>
                     <strong style={{ fontSize: '0.78rem', color: '#1e1b16' }}>
-                      {viewDish.isKidsMeal ? 'Yes' : 'No'}
+                      {viewDish.type === 'kids' ? ageLabel(viewDish) || 'All Ages (not tagged)' : 'Not a Kids dish'}
                     </strong>
                   </div>
 
@@ -1188,7 +1222,14 @@ export default function ManageDishes() {
                           fontSize: '0.72rem',
                         }}
                       >
-                        <span style={{ fontWeight: 500, color: '#1e1b16' }}>{ing.name}</span>
+                        <span style={{ fontWeight: 500, color: '#1e1b16' }}>
+                          {ing.name}
+                          {ing.isKey && (
+                            <span title="Shown to clients as a Key Ingredient" style={{ marginLeft: '6px', fontSize: '0.6rem', fontWeight: 700, color: '#2e3b12', backgroundColor: '#f1f6ec', border: '1px solid #d6e2c2', borderRadius: '3px', padding: '0 4px' }}>
+                              Key
+                            </span>
+                          )}
+                        </span>
                         <span style={{ color: '#716c62', fontSize: '0.68rem' }}>
                           {ing.qtyPer2} {ing.unit}
                         </span>

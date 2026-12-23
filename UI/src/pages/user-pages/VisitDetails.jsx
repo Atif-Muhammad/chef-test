@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
 import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -18,13 +19,19 @@ import {
   Hash,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { slotOf } from '../../utils/bookingWindow';
+import { isMenuSubmitted } from '../../utils/menuState';
+import { reusableMenu, dishLinkId } from '../../utils/pastMenu';
 import Loader from '../../components/shared/Loader';
+import ShoppingListView from '../../components/shared/ShoppingListView';
+import MenuChangeActions from '../../components/user-components/MenuChangeActions';
 import { formatArrivalWindow } from '../../utils/formatters';
+import { servingsSummary, dishServings as visitDishServings, clampServings } from '../../utils/shopping';
 
 export default function VisitDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart, updateCartDetails } = useAuth();
+  const { addToCart, updateCartDetails, showCartNotice } = useAuth();
 
   const [actionMessage, setActionMessage] = useState('');
 
@@ -54,30 +61,26 @@ export default function VisitDetails() {
   const useMenuAgain = () => {
     if (!visit || !visit.dishes) return;
 
-    if (updateCartDetails) {
-      updateCartDetails({
-        guests: visit.guests || 2,
-        notes: visit.notes || '',
-      });
+    const { available, unavailable } = reusableMenu(visit);
+    if (available.length === 0) {
+      showCartNotice('These dishes are no longer available. Please choose from the menu.');
+      return;
     }
-
-    visit.dishes.forEach((item) => {
-      const dishObj = item.dishId && typeof item.dishId === 'object' ? item.dishId : {};
-      addToCart({
-        _id: dishObj._id || item.dishId,
-        name: dishObj.name || 'Selected Dish',
-        course: item.course || dishObj.course || 'Main Course',
-        photoUrl: dishObj.photoUrl || '/assets/dish-placeholder.svg',
-        dietary: dishObj.dietary,
-      });
+    updateCartDetails({
+      guests: clampServings(visit.guests),
+      notes: visit.notes || '',
+      dishServings: Object.fromEntries(available.map(({ dish, servings }) => [dish._id, servings])),
     });
+    // The whole dish goes in, so the Extra Prep limit and allergy warnings work as for any other dish
+    available.forEach(({ dish }) => addToCart(dish));
+    if (unavailable.length) showCartNotice(`No longer available, so not added: ${unavailable.join(', ')}.`);
     navigate('/cart');
   };
 
   const getStatusBadge = (status) => {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
-      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Prepared' },
+      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready' },
       pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
@@ -204,7 +207,7 @@ export default function VisitDetails() {
                 fontWeight: 600,
               }}
             >
-              #{visit._id?.slice(-6).toUpperCase()}
+              Booking {bookingNo(visit)}
             </span>
           </div>
           <p className="user-page-subtitle">
@@ -323,18 +326,20 @@ export default function VisitDetails() {
             {visit.status === 'confirmed' && (
               <>
                 Chef Missy will prepare your meals during your preferred window:{' '}
-                <strong>{visit.arrivalWindow?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}</strong>.
+                <strong>{slotOf(visit.arrivalWindow)}</strong>.
               </>
             )}
             {visit.status === 'ready' &&
               'Your menu plan is confirmed. Chef Missy will prepare your meals on your scheduled date!'}
-            {visit.status === 'pending' &&
+            {visit.status === 'pending' && !isMenuSubmitted(visit) &&
+              'Chef Missy reserved this date for you. Choose your dishes in Plan Your Menu.'}
+            {visit.status === 'pending' && isMenuSubmitted(visit) &&
               'Your menu selection has been submitted to Chef Missy. She will confirm the exact preparation time directly with you.'}
             {visit.status === 'completed' &&
               'This menu has been completed. We hope your family enjoyed every dish!'}
             {visit.status === 'cancelled' && (
               <>
-                This menu was cancelled{visit.cancelledBy ? ` by ${visit.cancelledBy}` : ''}.
+                This menu was cancelled{visit.cancelledBy === 'admin' ? ' by Chef Missy' : ''}.
                 {visit.cancellationReason && ` Reason: "${visit.cancellationReason}"`}
               </>
             )}
@@ -413,7 +418,7 @@ export default function VisitDetails() {
               Servings
             </span>
             <strong style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
-              {visit.guests || 2} Portions
+              {servingsSummary(visit)}
             </strong>
           </div>
         </div>
@@ -451,7 +456,7 @@ export default function VisitDetails() {
             </span>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
               <strong style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
-                {visit.arrivalWindow?.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                {slotOf(visit.arrivalWindow)}
               </strong>
               {/\d/.test(visit.arrivalWindow || '') && (
                 <span style={{ fontSize: '0.72rem', color: '#524d43', fontWeight: 500 }}>
@@ -477,7 +482,7 @@ export default function VisitDetails() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {visit.dishes?.map((item, idx) => {
               const dish = item.dishId && typeof item.dishId === 'object' ? item.dishId : {};
-              const dishId = dish._id || item.dishId;
+              const dishId = dishLinkId(dish);
               return (
                 <div
                   key={idx}
@@ -534,6 +539,7 @@ export default function VisitDetails() {
                       }}
                     >
                       {dish.name || 'Custom Menu Item'}
+                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {visitDishServings(item, visit)} servings</span>
                     </h4>
                     <p
                       style={{
@@ -603,41 +609,25 @@ export default function VisitDetails() {
                 Shopping List
               </h3>
               <p style={{ margin: '0 0 10px', fontSize: '0.76rem', color: '#716c62' }}>
-                Please buy these ingredients before your menu date, or ask Chef Missy to shop for an extra AED 50.
+                {visit.shoppingRequested
+                  ? 'Chef Missy will buy these for you (shopping service, +AED 50). The list is here for reference.'
+                  : 'Please buy these ingredients before your menu date.'}
               </p>
-              <div style={{ border: '1px solid #ece7de', borderRadius: '10px', overflow: 'hidden', backgroundColor: '#ffffff' }}>
-                {visit.shoppingList.map((item, i) => (
-                  <div
-                    key={`${item.name}-${i}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'baseline',
-                      gap: '12px',
-                      padding: '9px 14px',
-                      borderTop: i === 0 ? 'none' : '1px solid #f2ede4',
-                      fontSize: '0.84rem',
-                    }}
-                  >
-                    <span style={{ color: '#1a1814', minWidth: 0, overflowWrap: 'anywhere' }}>
-                      {item.name}
-                      {item.substitution && (
-                        <span style={{ display: 'block', fontSize: '0.72rem', color: '#716c62' }}>Or: {item.substitution}</span>
-                      )}
-                      {item.notes && <span style={{ display: 'block', fontSize: '0.72rem', color: '#716c62' }}>{item.notes}</span>}
-                    </span>
-                    <span style={{ color: '#2e3b12', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                      {item.quantity ? `${item.quantity} ${item.unit || ''}`.trim() : item.unit || ''}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <ShoppingListView list={visit.shoppingList} />
             </div>
           )}
         </div>
 
         {/* Right Column: Order Summary, Notes, Actions */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <MenuChangeActions visit={visit} />
+
+          {visit.shoppingRequested && (
+            <div style={{ backgroundColor: '#f1f6ec', borderRadius: '8px', border: '1px solid #d6e2c2', padding: '10px 12px', fontSize: '0.76rem', color: '#2e3b12' }}>
+              <strong>Shopping service requested (+AED 50).</strong> Chef Missy will buy the ingredients for this menu.
+            </div>
+          )}
+
           {/* Client Notes if any */}
           {visit.notes && (
             <div
@@ -728,10 +718,10 @@ export default function VisitDetails() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#57534e', fontSize: '0.76rem' }}>
                   <Package size={13} color="#716c62" />
-                  <span>Family Portions</span>
+                  <span>Servings</span>
                 </div>
                 <strong style={{ fontSize: '0.82rem', color: '#1a1814' }}>
-                  {visit.guests || 2}
+                  {servingsSummary(visit)}
                 </strong>
               </div>
 
@@ -767,7 +757,7 @@ export default function VisitDetails() {
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <strong style={{ fontSize: '0.74rem', color: '#1a1814' }}>
-                      {visit.arrivalWindow.toLowerCase().includes('afternoon') ? 'Afternoon' : 'Morning'}
+                      {slotOf(visit.arrivalWindow)}
                     </strong>
                     {/\d/.test(visit.arrivalWindow) && (
                       <span style={{ display: 'block', fontSize: '0.67rem', fontWeight: 500, color: 'var(--color-text-muted, #524d43)', marginTop: '1px' }}>
@@ -782,10 +772,10 @@ export default function VisitDetails() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f6f3ed', paddingTop: '8px', marginTop: '2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#57534e', fontSize: '0.76rem' }}>
                   <Hash size={13} color="#716c62" />
-                  <span>Order Ref</span>
+                  <span>Booking Number</span>
                 </div>
                 <span style={{ fontSize: '0.72rem', fontFamily: 'monospace', color: '#716c62', fontWeight: 600 }}>
-                  #{visit._id?.slice(-8).toUpperCase()}
+                  {bookingNo(visit)}
                 </span>
               </div>
             </div>

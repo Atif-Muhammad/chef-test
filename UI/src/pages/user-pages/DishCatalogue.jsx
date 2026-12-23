@@ -11,6 +11,8 @@ import {
 import CustomSelect from '../../components/shared/CustomSelect';
 import { DishCatalogueSkeleton } from '../../components/skeletons';
 import DishFilterDrawer from '../../components/user-components/DishFilterDrawer';
+import AgeFilterChips from '../../components/user-components/AgeFilterChips';
+import { ageLabel, matchesAgeFilter, AGE_BADGE_STYLE } from '../../utils/ageGroups';
 
 // Helper to render tags with +N overflow when category tags > 4
 function renderTagsWithOverflow(tags, type = 'dietary') {
@@ -84,7 +86,7 @@ export default function DishCatalogue() {
   const [selectedCuisines, setSelectedCuisines] = useState([]);
   const [selectedDietary, setSelectedDietary] = useState([]);
   const [selectedSpice, setSelectedSpice] = useState('all'); // 'all' | 'none' | 'mild' | 'spicy'
-  const [suitableAges1to5, setSuitableAges1to5] = useState(false);
+  const [selectedAges, setSelectedAges] = useState([]); // Kids age groups; empty = All Ages
   const [excludedAllergens, setExcludedAllergens] = useState([]);
 
   useEffect(() => {
@@ -161,7 +163,7 @@ export default function DishCatalogue() {
     setSelectedCuisines([]);
     setSelectedDietary([]);
     setSelectedSpice('all');
-    setSuitableAges1to5(false);
+    setSelectedAges([]);
     setExcludedAllergens([]);
   };
 
@@ -171,7 +173,7 @@ export default function DishCatalogue() {
     selectedDietary.length +
     selectedCuisines.length +
     (selectedSpice !== 'all' ? 1 : 0) +
-    (suitableAges1to5 ? 1 : 0) +
+    (activeCategory === 'kids' ? selectedAges.length : 0) +
     excludedAllergens.length;
 
   const getActiveCategoryLabel = () => {
@@ -248,21 +250,8 @@ export default function DishCatalogue() {
         matchSpice = dishSpice === 'spicy';
       }
 
-      // 6. Child-friendly filter
-      let matchKidsAge = true;
-      if (suitableAges1to5) {
-        const textBlob = `${d.name} ${d.description || ''} ${Array.isArray(d.tags) ? d.tags.join(' ') : ''} ${dishDietary.join(' ')}`.toLowerCase();
-        matchKidsAge =
-          Boolean(d.suitableForAges1to5) ||
-          Boolean(d.isKidsMeal) ||
-          Boolean(d.isToddlerFriendly) ||
-          textBlob.includes('1-5') ||
-          textBlob.includes('toddler') ||
-          textBlob.includes('finger food') ||
-          textBlob.includes('ages 1') ||
-          d.type === 'kids' ||
-          catSlug.includes('kid');
-      }
+      // 6. Kids age groups (only offered on the Kids tab; untagged Kids dishes show under All Ages only)
+      const matchKidsAge = activeCategory !== 'kids' || matchesAgeFilter(d, selectedAges);
 
       // 7. Allergens to Exclude
       const dishAllergens = (Array.isArray(d.allergens) ? d.allergens : []).map((a) =>
@@ -350,28 +339,7 @@ export default function DishCatalogue() {
           );
         })}
 
-        {activeCategory === 'kids' && (
-          <button
-            type="button"
-            onClick={() => setSuitableAges1to5((prev) => !prev)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: '999px',
-              border: suitableAges1to5 ? '1px solid #059669' : '1px dashed #059669',
-              backgroundColor: suitableAges1to5 ? '#ecfdf5' : '#ffffff',
-              color: suitableAges1to5 ? '#065f46' : '#059669',
-              fontSize: '0.74rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            <span>{suitableAges1to5 ? '✓ Child-friendly' : '+ Child-friendly'}</span>
-          </button>
-        )}
+        {activeCategory === 'kids' && <AgeFilterChips value={selectedAges} onChange={setSelectedAges} />}
       </div>
 
       {/* Main Unified Filter Bar (Sleek, No Shadows, Drawer-Powered) */}
@@ -685,11 +653,11 @@ export default function DishCatalogue() {
             </button>
           )}
 
-          {/* Child-friendly chip */}
-          {suitableAges1to5 && (
+          {/* Kids age chip */}
+          {activeCategory === 'kids' && selectedAges.length > 0 && (
             <button
               type="button"
-              onClick={() => setSuitableAges1to5(false)}
+              onClick={() => setSelectedAges([])}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -705,7 +673,7 @@ export default function DishCatalogue() {
                 boxShadow: 'none',
               }}
             >
-              <span>Child-friendly</span>
+              <span>{ageLabel({ ageGroups: selectedAges })}</span>
               <X size={10} />
             </button>
           )}
@@ -949,24 +917,7 @@ export default function DishCatalogue() {
                     </span>
 
 
-                    {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          padding: '2px 7px',
-                          borderRadius: '3px',
-                          backgroundColor: '#ecfdf5',
-                          color: '#065f46',
-                          border: '1px solid #a7f3d0',
-                          fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '3px',
-                        }}
-                      >
-                        Child-friendly
-                      </span>
-                    )}
+                    {ageLabel(dish) && <span style={{ ...AGE_BADGE_STYLE, fontSize: '0.68rem', padding: '2px 7px' }}>{ageLabel(dish)}</span>}
 
                     {/* Admin-matched Spice Level Icon Badge */}
                     {dish.spiceLevel && dish.spiceLevel !== 'none' && (

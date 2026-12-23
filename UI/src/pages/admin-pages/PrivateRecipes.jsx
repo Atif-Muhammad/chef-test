@@ -700,9 +700,9 @@ export default function PrivateRecipes() {
                     {viewDish.dietaryTags?.map((t, i) => (
                       <DietaryBadge key={i} tag={t} />
                     ))}
-                    {viewDish.isKidsMeal && (
+                    {ageLabel(viewDish) && (
                       <span style={{ fontSize: '0.64rem', padding: '1.5px 6px', borderRadius: '3px', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-                        Kids Friendly
+                        {ageLabel(viewDish)}
                       </span>
                     )}
                     {viewDish.freezingSuitability && (
