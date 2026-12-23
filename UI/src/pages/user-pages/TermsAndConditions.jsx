@@ -5,7 +5,7 @@ const sections = [
   {
     heading: 'About the service',
     paragraphs: [
-      'Private Chef Missy provides personal chef services. The client app lets you browse dishes, select menus for upcoming visits, save favourites, receive shopping lists and track your visits.',
+      'Private Chef Missy provides personal chef services. The client app lets you browse dishes, select menus for upcoming bookings, save favourites, receive shopping lists and track your bookings.',
     ],
   },
   {
@@ -18,12 +18,13 @@ const sections = [
     ],
   },
   {
-    heading: 'Menus and visits',
+    heading: 'Menus and bookings',
     list: [
-      'Submitting a menu is a request. A visit is only confirmed once Chef Missy confirms it in the app or by email.',
-      'Dishes depend on seasonal availability. We may suggest substitutions and will let you know about any change.',
-      'Please give accurate visit details, including the number of guests and access to your kitchen at the agreed time.',
-      'If you need to change or cancel a visit, contact us as early as possible.',
+      'Submitting a menu is a request. A booking is only confirmed once Chef Missy confirms it in the app or by email.',
+      'Some ingredients may not always be available. We may suggest substitutions and will let you know about any change.',
+      'Please give accurate booking details, including the number of guests.',
+      'Rescheduling requests must be made at least 24 hours in advance and are subject to availability. If no alternative slot is available, we will skip that week without a service charge. Any groceries already purchased will remain chargeable.',
+      'Bookings must be made at least 48 hours in advance. Morning slots start from 10:00 AM and afternoon slots from 3:00 PM.',
     ],
   },
   {
@@ -36,13 +37,14 @@ const sections = [
   {
     heading: 'Pricing and payment',
     paragraphs: [
-      'Prices, ingredient costs and payment terms are agreed with Chef Missy directly before your visit. Nothing in the app is a charge unless it has been agreed with you.',
+      'Prices, ingredient costs and payment terms are agreed with Chef Missy directly before your booking. Nothing in the app is a charge unless it has been agreed with you.',
+      'You normally buy the ingredients yourself using the shopping list provided. Grocery shopping by Chef Missy is an optional service for an extra AED 50, and the cost of groceries is charged separately.',
     ],
   },
   {
     heading: 'Food safety and storage',
     paragraphs: [
-      'Once food is delivered or prepared in your home, please follow the storage and reheating instructions provided. We are not responsible for food that is stored or handled incorrectly after the visit.',
+      'Once your meals are prepared, please follow the storage and reheating instructions provided. We are not responsible for food that is stored or handled incorrectly after it has been prepared.',
     ],
   },
   {
@@ -84,8 +86,8 @@ const sections = [
 export default function TermsAndConditions() {
   return (
     <LegalPage
-      title="Terms & Conditions"
-      updated="December 7, 2026"
+      title="Service Terms"
+      updated="December 22, 2026"
       intro="These terms apply when you create an account with Private Chef Missy and use our website and client app. Please read them carefully. By creating an account, you agree to them."
       sections={sections}
     />

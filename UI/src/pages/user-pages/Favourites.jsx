@@ -61,9 +61,11 @@ export default function Favourites() {
     ...(tabCounts.kids ? [{ id: 'kids', label: `Kids (${tabCounts.kids})` }] : []),
   ];
 
+  // If the last dish of the selected category was removed, fall back to All instead of showing a blank list
+  const effectiveTab = activeTab !== 'all' && !tabCounts[activeTab] ? 'all' : activeTab;
   const filtered = favourites.filter((f) => {
-    if (activeTab === 'all') return true;
-    return getDishCategory(f) === activeTab;
+    if (effectiveTab === 'all') return true;
+    return getDishCategory(f) === effectiveTab;
   });
 
   if (loading) return <Loader message="Loading favourite dishes..." />;
@@ -77,7 +79,7 @@ export default function Favourites() {
             My Favourites
           </h1>
           <p className="user-page-subtitle">
-            Your personally saved dishes, ready to add to upcoming chef boxes.
+            Save the dishes you love and easily add them to your next menu.
           </p>
         </div>
       </div>
@@ -100,7 +102,7 @@ export default function Favourites() {
             No Favourites Saved Yet
           </h3>
           <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted, #716c62)', maxWidth: '420px', margin: '0 auto 16px', lineHeight: 1.4 }}>
-            When browsing Chef Missy's seasonal dishes, click the heart icon on any dish to save it here for quick meal selections.
+            Tap the heart on any dish to save it here, ready for your next menu.
           </p>
           <Link to="/catalogue">
             <button
@@ -127,7 +129,7 @@ export default function Favourites() {
           {filterTabs.length > 1 && (
             <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', marginBottom: '14px', paddingBottom: '2px' }}>
               {filterTabs.map((tab) => {
-                const active = activeTab === tab.id;
+                const active = effectiveTab === tab.id;
                 return (
                   <button
                     key={tab.id}
@@ -178,11 +180,11 @@ export default function Favourites() {
                   {/* Image Container with Heart Button */}
                   <div style={{ height: '140px', position: 'relative', backgroundColor: '#f5eee3' }}>
                     <img
-                      src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                      src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                       alt={dish.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={(e) => {
-                        e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                        e.target.src = '/assets/dish-placeholder.svg';
                       }}
                     />
                     <button
@@ -259,7 +261,28 @@ export default function Favourites() {
                       {dish.description}
                     </p>
 
-                    {/* Add to Menu / Box Button */}
+                    {/* View Details + Add to Menu */}
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/dishes/${dish._id}`);
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: '6px 0',
+                        borderRadius: '4px',
+                        border: '1px solid var(--color-border, #ece7de)',
+                        backgroundColor: '#ffffff',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        color: '#3a342b',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      View Details
+                    </button>
                     <button
                       type="button"
                       onClick={(e) => {
@@ -267,7 +290,7 @@ export default function Favourites() {
                         addToCart(dish);
                       }}
                       style={{
-                        width: '100%',
+                        flex: 1,
                         padding: '6px 0',
                         borderRadius: '4px',
                         border: inCart ? '1px solid var(--color-primary, #2e3b12)' : '1px solid var(--color-border, #ece7de)',
@@ -280,8 +303,9 @@ export default function Favourites() {
                         transition: 'all 0.15s ease',
                       }}
                     >
-                      {inCart ? '✓ In Your Box' : '+ Pack into Box'}
+                      {inCart ? '✓ Added' : '+ Add to Menu'}
                     </button>
+                    </div>
                   </div>
                 </div>
               );

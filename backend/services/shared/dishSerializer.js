@@ -1,9 +1,19 @@
 /**
- * Privacy serializer for Dishes.
- * Guarantees that clients and public users never receive:
- * - qtyPer2 (ingredient quantities)
- * - cookingInstructions (private chef recipe instructions)
+ * Privacy serializer for Dishes. The full recipe is Chef Missy's intellectual property, so clients and
+ * public visitors only ever receive what they need to choose a dish:
+ * - ingredient NAMES only (no quantities, units, ratios or base servings)
+ * - no cooking method, and no provisional storage/freezing notes (the UI shows one shared message)
  */
+const PRIVATE_FIELDS = [
+  'cookingInstructions',
+  'baseServings',
+  'storageInstructions',
+  'storageDuration',
+  'reheatingInstructions',
+  'freezingSuitability',
+  'nutritionalHighlights',
+];
+
 function serializeDish(dish, isAdmin = false) {
   if (!dish) return null;
 
@@ -14,20 +24,10 @@ function serializeDish(dish, isAdmin = false) {
     return dishObj;
   }
 
-  // Ensure base servings is always 2
-  dishObj.baseServings = 2;
-
-  // Strip secret admin recipe instructions
-  delete dishObj.cookingInstructions;
-
-  // Ingredients: include name, qtyPer2 (quantity for base 2 servings), and unit
-  if (Array.isArray(dishObj.ingredients)) {
-    dishObj.ingredients = dishObj.ingredients.map((ing) => ({
-      name: ing.name,
-      qtyPer2: ing.qtyPer2,
-      unit: ing.unit,
-    }));
-  }
+  PRIVATE_FIELDS.forEach((field) => delete dishObj[field]);
+  dishObj.ingredients = Array.isArray(dishObj.ingredients)
+    ? dishObj.ingredients.map((ing) => ({ name: ing.name }))
+    : [];
 
   return dishObj;
 }

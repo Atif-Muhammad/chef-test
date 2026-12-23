@@ -287,7 +287,9 @@ export default function AdminDashboard() {
                   <span style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--color-text)', lineHeight: 1 }}>
                     {stats.dishesCount}
                   </span>
-                  <span style={{ fontSize: '0.70rem', fontWeight: 600, color: 'var(--color-primary)' }}>Active Catalogue</span>
+                  <span style={{ fontSize: '0.70rem', fontWeight: 600, color: 'var(--color-primary)' }}>
+                    {stats.activeDishesCount ?? 0} Active
+                  </span>
                 </div>
               </div>
             </div>
@@ -374,10 +376,10 @@ export default function AdminDashboard() {
                     style={{
                       fontSize: '0.70rem',
                       fontWeight: 600,
-                      color: stats.pendingVisitsCount > 0 ? '#d97706' : '#15803d',
+                      color: stats.pendingVisitsCount > 0 ? '#d97706' : stats.submissionsCount === 0 ? '#716c62' : '#15803d',
                     }}
                   >
-                    {stats.pendingVisitsCount > 0 ? `${stats.pendingVisitsCount} Pending` : 'All Confirmed'}
+                    {stats.submissionsCount === 0 ? 'No submissions' : stats.pendingVisitsCount > 0 ? `${stats.pendingVisitsCount} Pending` : 'All Confirmed'}
                   </span>
                 </div>
               </div>
@@ -481,7 +483,7 @@ export default function AdminDashboard() {
                         alt={dish.name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                         onError={(e) => {
-                          e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                          e.target.src = '/assets/dish-placeholder.svg';
                         }}
                       />
                     </div>

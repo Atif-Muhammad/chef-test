@@ -4,7 +4,7 @@ module.exports = ({ user, visit, updateType }) => {
   let subject = 'Private Chef Missy - Appointment Update';
   let message = '';
 
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -12,84 +12,79 @@ module.exports = ({ user, visit, updateType }) => {
   });
 
   if (updateType === 'confirmed') {
-    subject = '✓ Your Private Chef Visit is Confirmed!';
+    subject = 'Your menu is confirmed';
     message = `
 Hello ${user.name},
 
-Great news! Chef Missy has reviewed your menu selections and confirmed your private chef dining visit.
+Chef Missy has reviewed and confirmed your menu.
 
---- Visit Details ---
+--- Your Booking ---
 Date: ${visitDateFormatted}
-Guests: ${visit.guests}
-Estimated Chef Arrival Window: ${visit.arrivalWindow || 'To be confirmed by Chef Missy'}
+Time slot: ${visit.arrivalWindow || 'To be confirmed by Chef Missy'}
+Servings: ${visit.guests}
 
-${visit.chefNotes ? `Chef Missy's Preparation Notes:\n"${visit.chefNotes}"\n` : ''}
+${visit.chefNotes ? `Notes from Chef Missy:\n"${visit.chefNotes}"\n` : ''}
+Your shopping list will be available in your account once it is ready.
 
-You can view your full menu and visit details anytime at:
+View your menu:
 ${env.CLIENT_URL}/visits/${visit._id}
 
-We look forward to an exquisite culinary experience!
 Warm regards,
 Private Chef Missy
 `;
   } else if (updateType === 'ready') {
-    subject = '✓ Your Meal Box is Ready for Pickup / Dispatch!';
+    subject = 'Your meals have been prepared';
     message = `
 Hello ${user.name},
 
-Great news! Chef Missy has prepared and packed your customized meal box. It is now ready for pickup / outbound dispatch!
+Chef Missy has prepared your meals for ${visitDateFormatted}.
 
---- Box & Delivery Details ---
-Date: ${visitDateFormatted}
-Portions: ${visit.guests}
-Pickup / Delivery Window: ${visit.arrivalWindow || 'As scheduled'}
+${visit.chefNotes ? `Notes from Chef Missy:\n"${visit.chefNotes}"\n` : ''}
+Storage and reheating guidance will be provided for each dish. Feel free to ask Chef Missy anytime.
 
-${visit.chefNotes ? `Chef Missy's Notes:\n"${visit.chefNotes}"\n` : ''}
-
-You can review your order and meal box details anytime at:
-${env.CLIENT_URL}/history
+View your menu:
+${env.CLIENT_URL}/visits/${visit._id}
 
 Warm regards,
 Private Chef Missy
 `;
   } else if (updateType === 'cancelled') {
-    subject = 'Private Chef Missy - Visit Cancelled';
+    subject = 'Private Chef Missy - Menu Cancelled';
     message = `
 Hello ${user.name},
 
-Your private dining visit scheduled for ${visitDateFormatted} has been cancelled.
+Your menu for ${visitDateFormatted} has been cancelled.
 
 ${visit.cancellationReason ? `Reason:\n"${visit.cancellationReason}"\n` : ''}
+If you have any questions or would like to choose another date, please get in touch with Chef Missy.
 
-If you would like to reschedule for an alternative date or have any questions, please explore our seasonal catalogue or get in touch.
-
-Browse menu & schedule a new visit:
-${env.CLIENT_URL}/catalogue
+Plan a new menu:
+${env.CLIENT_URL}/cart
 
 Warm regards,
 Private Chef Missy
 `;
   } else if (updateType === 'completed') {
-    subject = 'Thank you for dining with Private Chef Missy!';
+    subject = 'Thank you for choosing Private Chef Missy';
     message = `
 Hello ${user.name},
 
-Thank you for hosting Chef Missy for your dining experience on ${visitDateFormatted}. It was a pleasure cooking for you and your guests!
+Thank you for your menu on ${visitDateFormatted}. It was a pleasure cooking for your family!
 
-You can review your menu and save your favourite dishes for future visits at:
+You can review past menus and save your favourite dishes for next time at:
 ${env.CLIENT_URL}/history
 
 Warm regards,
 Private Chef Missy
 `;
   } else {
-    subject = `Private Chef Missy - Visit Status: ${updateType}`;
+    subject = `Private Chef Missy - Menu Status: ${updateType}`;
     message = `
 Hello ${user.name},
 
-The status of your dining visit scheduled for ${visitDateFormatted} has been updated to "${updateType}".
+The status of your menu for ${visitDateFormatted} has been updated to "${updateType}".
 
-View your visit details:
+View your menu:
 ${env.CLIENT_URL}/visits/${visit._id}
 
 Warm regards,

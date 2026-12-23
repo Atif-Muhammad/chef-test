@@ -105,7 +105,7 @@ export default function UserNotifications() {
             )}
           </h1>
           <p className="user-page-subtitle">
-            Updates on your meal boxes, preparation status, schedule confirmations, and fresh prep alerts.
+            Stay updated on your menus, upcoming dates and shopping lists.
           </p>
         </div>
 
@@ -269,7 +269,7 @@ export default function UserNotifications() {
           <p style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)', margin: 0, maxWidth: '400px', marginLeft: 'auto', marginRight: 'auto' }}>
             {filter === 'unread'
               ? 'You have viewed all your notifications. Switch to "All Notifications" to review past updates.'
-              : 'When Chef Missy acknowledges your box, updates preparation status, or schedules reminders, alerts will appear here.'}
+              : 'New updates from Chef Missy will appear here.'}
           </p>
         </div>
       ) : (
@@ -395,7 +395,7 @@ export default function UserNotifications() {
                       color: 'var(--color-primary, #2e3b12)',
                     }}
                   >
-                    <span>View Box Details</span>
+                    <span>View Menu</span>
                     <ArrowRight size={11} />
                   </div>
                 )}

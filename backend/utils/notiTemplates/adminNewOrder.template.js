@@ -1,11 +1,11 @@
 module.exports = ({ client, visit, dishes }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
-  const previewTime = (visit.arrivalWindow || 'Timeslot pending').trim();
+  const previewTime = (visit.arrivalWindow || 'Time slot pending').trim();
   const dishCount = dishes ? dishes.length : (visit.dishes ? visit.dishes.length : 0);
   const clientName = client?.name || 'Private Client';
   const portions = visit.guests || visit.adults || 2;
@@ -13,10 +13,10 @@ module.exports = ({ client, visit, dishes }) => {
   return {
     recipientRole: 'admin',
     type: 'new_order',
-    title: 'New Meal Box Order Placed',
+    title: 'New Menu Submitted',
     previewDate: visitDateFormatted,
     previewTime,
-    message: `${clientName} has submitted a new meal box order for ${portions} portions (${dishCount} dishes selected). Please review menu choices and confirm preparation window.`,
+    message: `${clientName} has submitted a menu for ${visitDateFormatted}: ${dishCount} dishes, ${portions} servings. Please review it.`,
     link: `/admin/selections?visitId=${visit._id}`,
     data: {
       visitId: visit._id,

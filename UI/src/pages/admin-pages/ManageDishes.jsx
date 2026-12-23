@@ -48,6 +48,10 @@ export default function ManageDishes() {
   const [selectedAllergen, setSelectedAllergen] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
+  // "Select all matching": the selection is every dish matching the current filters, not just loaded rows
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState(null); // { isPublished, preview }
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   // Modals & Menu State
@@ -123,6 +127,44 @@ export default function ManageDishes() {
     const timer = setTimeout(() => setFilters(buildFilters()), 250);
     return () => clearTimeout(timer);
   }, [search, selectedCategory, selectedDietaryTag, selectedAllergen, selectedStatus]);
+
+  // A new filter means a new list: drop the old selection
+  useEffect(() => {
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  }, [filters]);
+
+  const bulkTarget = () => (selectAllMatching ? { filters } : { ids: selectedIds });
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setSelectAllMatching(false);
+  };
+  // Step 1: ask the server what would change (counts incl. flagged entries skipped), then confirm
+  const startBulkStatus = async (isPublished) => {
+    setBulkBusy(true);
+    try {
+      const res = await api.patch('/admin/dishes/bulk-status', { ...bulkTarget(), isPublished, dryRun: true });
+      setBulkConfirm({ isPublished, preview: res.data });
+    } catch (err) {
+      alert(err.message || 'Could not prepare the bulk update.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const applyBulkStatus = async () => {
+    setBulkBusy(true);
+    try {
+      await api.patch('/admin/dishes/bulk-status', { ...bulkTarget(), isPublished: bulkConfirm.isPublished });
+      setBulkConfirm(null);
+      clearSelection();
+      refreshDishes();
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/admin/analytics') });
+    } catch (err) {
+      alert(err.message || 'Bulk update failed.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   // Paginated dish fetch (~10 dishes per page)
   const dishesQuery = useInfiniteQuery({
@@ -334,6 +376,23 @@ export default function ManageDishes() {
                 </button>
                 <CategoryBadge category={row.categoryId?.name || row.course} />
                 <StatusBadge active={row.isPublished} activeText="Active" inactiveText="Inactive" />
+                {(row.reviewFlags || []).map((flag) => (
+                  <span
+                    key={flag}
+                    title="Flagged for review. Skipped by bulk activation."
+                    style={{
+                      fontSize: '0.6rem',
+                      fontWeight: 700,
+                      padding: '1px 6px',
+                      borderRadius: '3px',
+                      backgroundColor: '#fef3c7',
+                      color: '#92400e',
+                      border: '1px solid #fcd34d',
+                    }}
+                  >
+                    Review: {flag}
+                  </span>
+                ))}
               </div>
 
               <span
@@ -346,7 +405,7 @@ export default function ManageDishes() {
                 }}
                 title={row.description}
               >
-                {truncateWords(row.description || 'Chef prepared seasonal specialty.', 4)}
+                {truncateWords(row.description || 'No description yet.', 4)}
               </span>
             </div>
           </div>
@@ -537,6 +596,89 @@ export default function ManageDishes() {
         </div>
       </FilterDrawer>
 
+      {/* Bulk selection bar */}
+      {(selectedIds.length > 0 || selectAllMatching) && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '10px',
+            padding: '8px 12px',
+            marginBottom: '8px',
+            borderRadius: '6px',
+            backgroundColor: '#f1f6ec',
+            border: '1px solid #d6e2c2',
+            fontSize: '0.76rem',
+            color: '#2e3b12',
+          }}
+        >
+          <strong>{selectAllMatching ? totalDishes : selectedIds.length} selected</strong>
+          {!selectAllMatching && selectedIds.length === dishes.length && totalDishes > dishes.length && (
+            <button
+              type="button"
+              onClick={() => setSelectAllMatching(true)}
+              style={{ background: 'none', border: 'none', padding: 0, color: '#2e3b12', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', fontSize: '0.76rem' }}
+            >
+              Select all {totalDishes} matching dishes
+            </button>
+          )}
+          <span style={{ flex: 1 }} />
+          <Button size="sm" variant="primary" disabled={bulkBusy} onClick={() => startBulkStatus(true)} style={{ height: '28px', boxShadow: 'none' }}>
+            Activate
+          </Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => startBulkStatus(false)} style={{ height: '28px', boxShadow: 'none' }}>
+            Deactivate
+          </Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={clearSelection} style={{ height: '28px', boxShadow: 'none' }}>
+            Clear
+          </Button>
+        </div>
+      )}
+
+      {bulkConfirm && (
+        <Dialog
+          isOpen
+          onClose={() => !bulkBusy && setBulkConfirm(null)}
+          title={bulkConfirm.isPublished ? 'Activate dishes' : 'Deactivate dishes'}
+          maxWidth="440px"
+          footer={
+            <div className="dialog-footer-actions" style={{ width: '100%', justifyContent: 'flex-end' }}>
+              <Button variant="outline" size="sm" onClick={() => setBulkConfirm(null)} disabled={bulkBusy} style={{ height: '28px', boxShadow: 'none' }}>
+                Cancel
+              </Button>
+              <Button
+                variant={bulkConfirm.isPublished ? 'primary' : 'danger'}
+                size="sm"
+                onClick={applyBulkStatus}
+                disabled={bulkBusy || bulkConfirm.preview.changed === 0}
+                style={{ height: '28px', boxShadow: 'none' }}
+              >
+                {bulkBusy ? 'Updating...' : `${bulkConfirm.isPublished ? 'Activate' : 'Deactivate'} ${bulkConfirm.preview.changed} dishes`}
+              </Button>
+            </div>
+          }
+        >
+          <div style={{ fontSize: '0.82rem', color: '#3a342b', lineHeight: 1.55 }}>
+            <p style={{ margin: '0 0 8px' }}>
+              {bulkConfirm.preview.changed} of {bulkConfirm.preview.matched} selected dishes will be{' '}
+              {bulkConfirm.isPublished ? 'shown to clients' : 'hidden from clients'}.
+            </p>
+            {bulkConfirm.preview.alreadyInState > 0 && (
+              <p style={{ margin: '0 0 8px' }}>
+                {bulkConfirm.preview.alreadyInState} already {bulkConfirm.isPublished ? 'active' : 'inactive'}.
+              </p>
+            )}
+            {bulkConfirm.preview.skippedFlagged > 0 && (
+              <p style={{ margin: 0, color: '#92400e' }}>
+                {bulkConfirm.preview.skippedFlagged} flagged for review (duplicate or test entries) will be skipped. Activate them
+                individually once checked.
+              </p>
+            )}
+          </div>
+        </Dialog>
+      )}
+
       {/* Dishes Table */}
       <DataTable
         columns={columns}
@@ -545,11 +687,13 @@ export default function ManageDishes() {
         selectedIds={selectedIds}
         style={{ boxShadow: 'none' }}
         onSelectRow={(id) => {
+          setSelectAllMatching(false);
           setSelectedIds((prev) =>
             prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
           );
         }}
         onSelectAll={(all) => {
+          setSelectAllMatching(false);
           setSelectedIds(all ? dishes.map((d) => d._id) : []);
         }}
         emptyMessage={loading ? 'Loading dishes...' : 'No dishes match search criteria.'}
@@ -841,7 +985,7 @@ export default function ManageDishes() {
                       lineHeight: 1.4,
                     }}
                   >
-                    {viewDish.description || 'Chef prepared seasonal specialty.'}
+                    {viewDish.description || 'No description yet.'}
                   </p>
                 </div>
               </div>
@@ -1070,7 +1214,7 @@ export default function ManageDishes() {
                   >
                     {viewDish.cookingInstructions ||
                       viewDish.reheatingInstructions ||
-                      'Standard artisanal chef recipe with organic pantry essentials.'}
+                      'No description yet.'}
                   </div>
                 )}
               </div>

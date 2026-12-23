@@ -1,4 +1,7 @@
-const Category = require('../../models/shared/Category');
+const { courseCategoryResolver } = require('./courseCategory.service');
+const { syncMasterData } = require('./masterData.service');
+
+const SPICE_LEVELS = ['none', 'mild', 'spicy']; // client's scale; anything else imports as none
 const Dish = require('../../models/shared/Dish');
 
 /**
@@ -82,52 +85,21 @@ function toPhotoUrl(raw) {
 /**
  * Import verified dishes into MongoDB
  */
-async function bulkCreateDishes(dishesList, options = {}) {
+async function bulkCreateDishes(incomingDishes, options = {}) {
   const { skipDuplicates = true, defaultPublished = true } = options;
 
-  // 1. Preload and index categories from DB
-  let allCategories = await Category.find({});
-  const catMap = new Map();
+  // 0. Register every ingredient and allergen in the admin master lists (Manage Ingredients /
+  //    Manage Allergens) and reuse the master spelling, instead of leaving them only as text on dishes
+  const prepared = incomingDishes.map((item) => ({
+    ...item,
+    allergens: Array.isArray(item.allergens) ? item.allergens : parseStringArray(item.allergens),
+    ingredients: Array.isArray(item.ingredients) ? item.ingredients : parseIngredientsString(item.ingredients),
+  }));
+  const masterSync = await syncMasterData(prepared);
+  const dishesList = masterSync.dishes;
 
-  allCategories.forEach((cat) => {
-    catMap.set(cat.name.toLowerCase().trim(), cat._id);
-    catMap.set(cat.slug.toLowerCase().trim(), cat._id);
-  });
-
-  // Helper to resolve or auto-create category
-  const resolveCategory = async (nameOrSlug, fallbackType = 'main') => {
-    if (!nameOrSlug) {
-      nameOrSlug = fallbackType === 'kids' ? "Kids' Meals" : fallbackType === 'dessert' ? 'Desserts' : fallbackType === 'soup' ? 'Soups' : fallbackType === 'side' ? 'Sides' : 'Mains';
-    }
-
-    const key = nameOrSlug.toLowerCase().trim();
-    if (catMap.has(key)) return catMap.get(key);
-
-    // Fuzzy match against existing categories
-    for (const [existingKey, id] of catMap.entries()) {
-      if (existingKey.includes(key) || key.includes(existingKey)) {
-        return id;
-      }
-    }
-
-    // Auto-create category if it does not exist
-    const newSlug = nameOrSlug
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    const newCat = await Category.create({
-      name: nameOrSlug.trim(),
-      slug: newSlug || `cat-${Date.now()}`,
-      order: allCategories.length + 1,
-    });
-
-    catMap.set(newCat.name.toLowerCase().trim(), newCat._id);
-    catMap.set(newCat.slug.toLowerCase().trim(), newCat._id);
-    allCategories.push(newCat);
-    return newCat._id;
-  };
+  // 1. Category = the dish's course (Main, Side, Soup, Dessert, Kids), matched exactly and reused
+  const resolveCategory = courseCategoryResolver();
 
   // 2. Preload existing dish names to detect duplicates
   const existingDishes = await Dish.find({}, 'name');
@@ -152,7 +124,7 @@ async function bulkCreateDishes(dishesList, options = {}) {
         }
       }
 
-      const categoryId = await resolveCategory(item.categoryName, item.type);
+      const categoryId = await resolveCategory(item.type);
 
       const dishPayload = {
         name: cleanName,
@@ -162,8 +134,8 @@ async function bulkCreateDishes(dishesList, options = {}) {
         type: item.type || 'main',
         cuisineTags: Array.isArray(item.cuisineTags) ? item.cuisineTags : parseStringArray(item.cuisineTags),
         dietaryTags: Array.isArray(item.dietaryTags) ? item.dietaryTags : parseStringArray(item.dietaryTags),
-        allergens: Array.isArray(item.allergens) ? item.allergens : parseStringArray(item.allergens),
-        spiceLevel: item.spiceLevel || 'none',
+        allergens: item.allergens,
+        spiceLevel: SPICE_LEVELS.includes(item.spiceLevel) ? item.spiceLevel : 'none',
         baseServings: item.baseServings || 2,
         isTimeIntensive: Boolean(item.isTimeIntensive),
         freezingSuitability: Boolean(item.freezingSuitability),
@@ -174,7 +146,7 @@ async function bulkCreateDishes(dishesList, options = {}) {
         reheatingInstructions: item.reheatingInstructions || '',
         cookingInstructions: item.cookingInstructions || '',
         isPublished: item.isPublished !== undefined ? Boolean(item.isPublished) : defaultPublished,
-        ingredients: Array.isArray(item.ingredients) ? item.ingredients : parseIngredientsString(item.ingredients),
+        ingredients: item.ingredients,
       };
 
       const newDish = await Dish.create(dishPayload);
@@ -194,6 +166,8 @@ async function bulkCreateDishes(dishesList, options = {}) {
     skipped,
     failed,
     createdIds: created.map((d) => d._id),
+    ingredientsCreated: masterSync.ingredientsCreated,
+    allergensCreated: masterSync.allergensCreated,
   };
 }
 

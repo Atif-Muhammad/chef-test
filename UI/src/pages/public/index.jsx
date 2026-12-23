@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -14,428 +14,85 @@ import {
   LogOut,
   ChevronDown,
   Sparkles,
-  Award,
   Heart,
-  Truck,
   UserPlus,
   Calendar,
+  MessageCircle,
+  Users,
 } from 'lucide-react';
+
+// Public contact links shown in the footer.
+// TODO before launch: replace these placeholders with the client's approved WhatsApp number and Instagram page.
+const CONTACT_LINKS = {
+  whatsapp: 'https://wa.me/971500000000',
+  instagram: 'https://www.instagram.com/privatechefmissy',
+};
+
+const InstagramIcon = ({ size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="3" y="3" width="18" height="18" rx="5" />
+    <circle cx="12" cy="12" r="4" />
+    <circle cx="17.5" cy="6.5" r="0.6" fill="currentColor" stroke="none" />
+  </svg>
+);
 
 export default function PublicWebsite() {
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
 
-  const plateRef = useRef(null);
-  const plateAnchorRef = useRef(null);
-  const plateTargetRef = useRef(null);
-  const heroPlateLayerRef = useRef(null);
-  const secondPlateLayerRef = useRef(null);
-  const sprigRef = useRef(null);
-  const heroContentRef = useRef(null);
-  const backdropRef = useRef(null);
-  const taglineRef = useRef(null);
-  const serviceSectionRef = useRef(null);
-  const serviceCircleOverlayRef = useRef(null);
-  const serviceContentRef = useRef(null);
-  const lastServiceClipRef = useRef('');
-  const lastServiceRevealedRef = useRef(null);
-  const howItWorksRef = useRef(null);
-  const lastHowItWorksRevealedRef = useRef(null);
-
-  const taglineWords = [
-    'Fresh',
-    'seasonal',
-    'ingredients,',
-    'wholesome',
-    'home-cooked',
-    'meals,',
-    'and',
-    'more',
-    'quality',
-    'time',
-    'for',
-    'your',
-    'family.',
-  ];
-
-  const taglineWordsRef = useRef([]);
-  const lastActiveWordsRef = useRef(-1);
-  const metricsRef = useRef({
-    deltaX: 0,
-    deltaY: 680,
-    taglineTop: 800,
-    serviceTop: 1500,
-    serviceHeight: 560,
-    serviceMaxRadius: 1000,
-    howItWorksTop: 2200,
-    howItWorksHeight: 620,
-    windowH: 800,
-    maxScroll: 2000,
-  });
-
-  useEffect(() => {
-    const SERVICE_DOT_RADIUS = 6;
-    const SERVICE_DOT_Y = 34;
-
-    if (taglineRef.current) {
-      taglineWordsRef.current = Array.from(
-        taglineRef.current.querySelectorAll('.public-tagline-word')
-      );
-    }
-
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (mediaQuery.matches) {
-      taglineWordsRef.current.forEach((span) => {
-        span.style.color = '#2c3917';
-        span.style.opacity = '1';
-      });
-      if (serviceCircleOverlayRef.current) {
-        const settledClip = `circle(150% at 50% ${SERVICE_DOT_Y}px)`;
-        serviceCircleOverlayRef.current.style.clipPath = settledClip;
-        serviceCircleOverlayRef.current.style.WebkitClipPath = settledClip;
-      }
-      if (serviceSectionRef.current) {
-        serviceSectionRef.current.classList.add('service-revealed');
-      }
-      if (serviceContentRef.current) {
-        serviceContentRef.current.style.pointerEvents = 'auto';
-      }
-      if (howItWorksRef.current) {
-        howItWorksRef.current.classList.add('steps-revealed');
-      }
-      return;
-    }
-
-    // Measure document-space positions strictly on mount/resize (never inside scroll frames)
-    const measureMetrics = () => {
-      const windowH = window.innerHeight || 800;
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - windowH);
-      let deltaX = 0;
-      let deltaY = windowH * 0.85;
-      let taglineTop = windowH;
-      let serviceTop = windowH * 2;
-      let serviceHeight = 560;
-      let serviceMaxRadius = 1100;
-      let howItWorksTop = windowH * 3;
-      let howItWorksHeight = 620;
-
-      if (plateAnchorRef.current && plateTargetRef.current) {
-        const anchorRect = plateAnchorRef.current.getBoundingClientRect();
-        const targetRect = plateTargetRef.current.getBoundingClientRect();
-        const anchorCenterX = anchorRect.left + window.scrollX + anchorRect.width / 2;
-        const anchorCenterY = anchorRect.top + window.scrollY + anchorRect.height / 2;
-        const targetCenterX = targetRect.left + window.scrollX + targetRect.width / 2;
-        const targetCenterY = targetRect.top + window.scrollY + targetRect.height / 2;
-        deltaX = targetCenterX - anchorCenterX;
-        deltaY = targetCenterY - anchorCenterY;
-      }
-
-      if (taglineRef.current) {
-        taglineTop = taglineRef.current.getBoundingClientRect().top + window.scrollY;
-      }
-
-      if (serviceSectionRef.current) {
-        const serviceRect = serviceSectionRef.current.getBoundingClientRect();
-        serviceTop = serviceRect.top + window.scrollY;
-        serviceHeight = serviceRect.height || 560;
-        const halfW = (serviceRect.width || window.innerWidth || 1200) * 0.5;
-        const bottomDist = Math.max(SERVICE_DOT_Y, serviceHeight - SERVICE_DOT_Y);
-        serviceMaxRadius = Math.hypot(halfW, bottomDist) + 12;
-      }
-
-      if (howItWorksRef.current) {
-        const howRect = howItWorksRef.current.getBoundingClientRect();
-        howItWorksTop = howRect.top + window.scrollY;
-        howItWorksHeight = howRect.height || 620;
-      }
-
-      metricsRef.current = {
-        deltaX,
-        deltaY,
-        taglineTop,
-        serviceTop,
-        serviceHeight,
-        serviceMaxRadius,
-        howItWorksTop,
-        howItWorksHeight,
-        windowH,
-        maxScroll,
-      };
-    };
-
-    const applyAnimations = (scrollY) => {
-      const {
-        deltaX,
-        deltaY,
-        taglineTop,
-        serviceTop,
-        serviceHeight,
-        serviceMaxRadius,
-        howItWorksTop,
-        howItWorksHeight,
-        windowH,
-      } = metricsRef.current;
-
-      // 1. Hero Left Text Dissolve
-      const textFadeStart = 60;
-      const textFadeEnd = windowH * 0.65;
-      const textProgress = Math.min(1, Math.max(0, (scrollY - textFadeStart) / (textFadeEnd - textFadeStart)));
-      const textOpacity = Math.max(0, 1 - textProgress);
-      if (heroContentRef.current) {
-        heroContentRef.current.style.opacity = textOpacity.toFixed(3);
-        heroContentRef.current.style.transform = `translate3d(0, ${(textProgress * 30).toFixed(2)}px, 0)`;
-        heroContentRef.current.style.pointerEvents = textOpacity <= 0.05 ? 'none' : 'auto';
-      }
-
-      // 2. Dissolve backdrop watermark text
-      if (backdropRef.current) {
-        backdropRef.current.style.opacity = (0.07 * textOpacity).toFixed(3);
-      }
-
-      // 3. Plate Jump & Shape-Shift to Section 2
-      const jumpStart = windowH * 0.28;
-      const jumpEnd = windowH * 0.68;
-      const jumpProgress = Math.min(1, Math.max(0, (scrollY - jumpStart) / (jumpEnd - jumpStart)));
-      const eased = jumpProgress * jumpProgress * (3 - 2 * jumpProgress);
-
-      if (plateRef.current) {
-        const jumpArc = Math.sin(eased * Math.PI) * 24;
-        const currentX = eased * deltaX;
-        const currentY = eased * deltaY - jumpArc;
-        const currentScale = 1 + Math.sin(eased * Math.PI) * 0.04;
-        const currentRotation = eased >= 1 ? 0 : (1 - eased) * (scrollY * 0.18);
-
-        plateRef.current.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0) scale(${currentScale.toFixed(4)}) rotate(${currentRotation.toFixed(3)}deg)`;
-
-        // Cross-fade using GPU opacity + visibility (avoids display none/block GPU texture drops)
-        const heroAlpha = Math.max(0, 1 - (jumpProgress / 0.40));
-        const secondAlpha = Math.min(1, jumpProgress / 0.40);
-
-        if (heroPlateLayerRef.current) {
-          heroPlateLayerRef.current.style.opacity = heroAlpha.toFixed(3);
-          heroPlateLayerRef.current.style.visibility = heroAlpha <= 0.005 ? 'hidden' : 'visible';
-        }
-        if (secondPlateLayerRef.current) {
-          secondPlateLayerRef.current.style.opacity = secondAlpha.toFixed(3);
-          secondPlateLayerRef.current.style.visibility = secondAlpha <= 0.005 ? 'hidden' : 'visible';
-        }
-
-        if (sprigRef.current) {
-          sprigRef.current.style.opacity = Math.max(0, 0.95 * (1 - eased * 2)).toFixed(3);
-        }
-      }
-
-      // 4. Word-by-word reveal for the Tagline section (zero layout reads; only mutates when count changes)
-      if (taglineWordsRef.current.length > 0) {
-        const rectTop = taglineTop - scrollY;
-        const startY = windowH * 0.85;
-        const endY = windowH * 0.45;
-        const tagProgress = Math.min(1, Math.max(0, (startY - rectTop) / (startY - endY)));
-        const words = taglineWordsRef.current;
-        const activeCount = Math.floor(tagProgress * (words.length + 1));
-
-        if (activeCount !== lastActiveWordsRef.current) {
-          lastActiveWordsRef.current = activeCount;
-          words.forEach((span, idx) => {
-            if (idx < activeCount) {
-              span.style.color = '#2c3917';
-              span.style.opacity = '1';
-            } else {
-              span.style.color = '#716c62';
-              span.style.opacity = '0.3';
-            }
-          });
-        }
-      }
-
-      // 5. Section 3 Olive Circle Reveal (starts at 30%, finishes at 100% section visible; text fades in after)
-      if (serviceCircleOverlayRef.current) {
-        const visibleInViewport = (scrollY + windowH) - serviceTop;
-        const endVisible = Math.min(serviceHeight, windowH * 0.94);
-        const startVisible = Math.min(serviceHeight * 0.30, endVisible * 0.55);
-        const range = Math.max(40, endVisible - startVisible);
-        const rawProgress = Math.min(1, Math.max(0, (visibleInViewport - startVisible) / range));
-        const curved = rawProgress <= 0 ? 0 : Math.pow(rawProgress, 1.3);
-        const radius = SERVICE_DOT_RADIUS + (serviceMaxRadius - SERVICE_DOT_RADIUS) * curved;
-        const nextClip = `circle(${radius.toFixed(1)}px at 50% ${SERVICE_DOT_Y}px)`;
-
-        if (lastServiceClipRef.current !== nextClip) {
-          lastServiceClipRef.current = nextClip;
-          serviceCircleOverlayRef.current.style.clipPath = nextClip;
-          serviceCircleOverlayRef.current.style.WebkitClipPath = nextClip;
-        }
-
-        const isDone = rawProgress >= 0.998;
-        if (lastServiceRevealedRef.current !== isDone) {
-          lastServiceRevealedRef.current = isDone;
-          if (serviceSectionRef.current) {
-            serviceSectionRef.current.classList.toggle('service-revealed', isDone);
-          }
-          if (serviceContentRef.current) {
-            serviceContentRef.current.style.pointerEvents = isDone ? 'auto' : 'none';
-          }
-        }
-      }
-
-      // 6. Section 4 How-It-Works Reveal (enters smoothly once scrolled in; cleanly reversible when scrolled above)
-      if (howItWorksRef.current) {
-        const visibleHow = (scrollY + windowH) - howItWorksTop;
-        const threshold = Math.min(howItWorksHeight * 0.25, windowH * 0.25);
-        const resetThreshold = Math.min(howItWorksHeight * 0.08, 40);
-        let nextReveal = lastHowItWorksRevealedRef.current;
-        if (visibleHow >= threshold) nextReveal = true;
-        else if (visibleHow < resetThreshold) nextReveal = false;
-
-        if (nextReveal !== lastHowItWorksRevealedRef.current) {
-          lastHowItWorksRevealedRef.current = nextReveal;
-          howItWorksRef.current.classList.toggle('steps-revealed', Boolean(nextReveal));
-        }
-      }
-    };
-
-    // Crisp smooth-scroll wheel engine ("smooth but not the smoothest")
-    // Locks scroll offset + image transform into the exact same main-thread frame commit
-    let currentScroll = window.scrollY;
-    let targetScroll = currentScroll;
-    let expectedScrollY = currentScroll;
-    let isWheelAnimating = false;
-    let scrollTicking = false;
-    let wheelRafId = null;
-    let lastTime = performance.now();
-
-    const stepScrollLoop = (now) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      const diff = targetScroll - currentScroll;
-      if (Math.abs(diff) < 0.35) {
-        currentScroll = targetScroll;
-        window.scrollTo({ top: currentScroll, behavior: 'instant' });
-        const actualY = window.scrollY;
-        expectedScrollY = actualY;
-        applyAnimations(actualY);
-        isWheelAnimating = false;
-        wheelRafId = null;
-        return;
-      }
-
-      // Exponential damping k = 15: crisp & responsive (~200ms settle), removes tick jitter without floaty lag
-      const alpha = 1 - Math.exp(-15 * dt);
-      currentScroll += diff * alpha;
-
-      window.scrollTo({ top: currentScroll, behavior: 'instant' });
-      const actualY = window.scrollY;
-      expectedScrollY = actualY;
-      applyAnimations(actualY);
-
-      wheelRafId = window.requestAnimationFrame(stepScrollLoop);
-    };
-
-    const onWheel = (e) => {
-      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      if (metricsRef.current.maxScroll <= 0) return;
-
-      let deltaY = e.deltaY;
-      if (e.deltaMode === 1) deltaY *= 18;
-      else if (e.deltaMode === 2) deltaY *= metricsRef.current.windowH;
-
-      const base = isWheelAnimating ? targetScroll : window.scrollY;
-      const nextTarget = Math.min(metricsRef.current.maxScroll, Math.max(0, base + deltaY));
-
-      if (!isWheelAnimating && Math.abs(nextTarget - window.scrollY) < 0.5) {
-        return;
-      }
-
-      e.preventDefault();
-      targetScroll = nextTarget;
-
-      if (!isWheelAnimating) {
-        currentScroll = window.scrollY;
-        lastTime = performance.now();
-        isWheelAnimating = true;
-        wheelRafId = window.requestAnimationFrame(stepScrollLoop);
-      }
-    };
-
-    const onScroll = () => {
-      // Ignore scroll callbacks triggered synchronously by our wheel loop
-      if (isWheelAnimating && Math.abs(window.scrollY - expectedScrollY) <= 2) {
-        return;
-      }
-      if (isWheelAnimating && wheelRafId) {
-        window.cancelAnimationFrame(wheelRafId);
-        isWheelAnimating = false;
-        wheelRafId = null;
-      }
-      currentScroll = window.scrollY;
-      targetScroll = currentScroll;
-      expectedScrollY = currentScroll;
-
-      if (!scrollTicking) {
-        scrollTicking = true;
-        window.requestAnimationFrame(() => {
-          applyAnimations(window.scrollY);
-          scrollTicking = false;
-        });
-      }
-    };
-
-    const onResize = () => {
-      measureMetrics();
-      applyAnimations(window.scrollY);
-    };
-
-    measureMetrics();
-    applyAnimations(window.scrollY);
-
-    const resizeObserver = new ResizeObserver(() => {
-      measureMetrics();
-      applyAnimations(window.scrollY);
-    });
-    resizeObserver.observe(document.documentElement);
-
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onResize, { passive: true });
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onResize);
-      if (wheelRafId) window.cancelAnimationFrame(wheelRafId);
-    };
-  }, []);
+  // The page is intentionally static (client request): no scroll-triggered reveals, no moving images,
+  // no scroll hijacking. Section "revealed" classes are applied from the first render.
 
   const toggleFaq = (index) => {
     setOpenFaq(openFaq === index ? null : index);
   };
 
+  // Client-approved FAQ (Main Website PDF, WhatsApp version)
   const faqs = [
     {
-      q: 'How does Chef Missy’s private chef service work?',
-      a: 'Chef Missy sources wholesome, fresh ingredients and prepares nutritious, home-cooked meals tailored to your family’s menu selections and dietary needs.',
+      q: 'How does Chef Missy’s service work?',
+      a: 'We agree on a date and plan your menu together. I prepare your dishes and pack them for you to enjoy at home.',
     },
     {
-      q: 'How are food allergies and dietary needs handled?',
-      a: 'When you create an account, you can let us know if anyone in your family has food allergies. Chef Missy discusses any allergies or ingredient dislikes directly with each family to ensure all meals are prepared safely.',
+      q: 'Can you accommodate food allergies or dietary needs?',
+      a: 'Please contact me before booking so we can discuss your needs. I may be unable to accommodate severe allergies.',
     },
     {
       q: 'Can family members choose different dishes?',
-      a: 'Yes. You can select a variety of mains, sides, soups, desserts, and kid-friendly dishes for your menu, making it easy to satisfy everyone at the table.',
+      a: 'Yes. Mix mains, sides, soups, desserts and children’s dishes. Use Special Requests for dishes outside the menu, ingredients to avoid or items you’d like packed separately.',
     },
     {
-      q: 'How long do the prepared meals stay fresh?',
-      a: 'Dishes are prepared fresh by Chef Missy and stay flavorful and ready to enjoy for three to five days.',
+      q: 'How long can I keep the meals?',
+      a: 'Storage times vary by dish and ingredients. I’ll provide guidance on storing and reheating each dish.',
     },
     {
-      q: 'Is there a recurring contract or minimum weekly commitment?',
-      a: 'No forced contracts or commitments. You can schedule meals whenever you need help, whether on a regular weekly basis or for busy periods.',
+      q: 'Do I need to commit to weekly bookings?',
+      a: 'No long-term commitment is required. You can request regular or occasional bookings, subject to availability.',
     },
     {
-      q: 'How do I choose dishes and place my first order?',
-      a: 'Create an account to browse the seasonal dishes, choose up to 7 dishes, pick your preferred preparation date (Morning or Afternoon), and submit your request. All meal details are confirmed directly with Chef Missy.',
+      q: 'How do I make my first booking?',
+      a: 'Contact me on WhatsApp to check availability and agree on a date. Then create your profile, choose your dishes and submit your menu for review.',
+    },
+    {
+      q: 'Who buys the ingredients?',
+      a: 'Once your menu is approved, you can view your shopping list in your account. You can buy the ingredients yourself or ask me to shop for an extra AED 50. The cost of groceries is separate.',
+    },
+    {
+      q: 'What is included?',
+      a: 'We plan your menu together. I cook and pack up to seven dishes, including up to two marked “Extra Prep Time”. Choose 2 to 6 servings per dish. For more than 6 servings, please contact me.',
+    },
+    {
+      q: 'How much does it cost?',
+      a: 'Please share your location and your family’s needs on WhatsApp. I’ll confirm the service fee before you book. The fee excludes groceries and the optional shopping service.',
+    },
+    {
+      q: 'Which areas of Dubai do you cover?',
+      a: 'Send me your area or building name on WhatsApp so I can check availability for your location.',
+    },
+    {
+      q: 'Can I change or cancel my booking?',
+      a: 'Rescheduling requests must be made at least 24 hours in advance and are subject to availability. If no alternative slot is available, we will skip that week without a service charge. Any groceries already purchased will remain chargeable.',
     },
   ];
 
@@ -838,690 +495,126 @@ export default function PublicWebsite() {
       </div>
 
       {/* =========================================================================
-          Hero Section: Exact Replica of hero-design.png
+          Hero: copy on the left, chef photo with curved edge on the right, rounded ribbon below
           ========================================================================= */}
-      <section
-        className="hero-section"
-        style={{
-          position: 'relative',
-          marginTop: '-64px',
-          paddingTop: '80px',
-          backgroundColor: '#f7f4ec',
-          overflowX: 'clip',
-          overflowY: 'visible',
-          minHeight: 'calc(100vh - 40px)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-        }}
-      >
-        {/* 1. Deep Forest Green Organic Backdrop with Cream Frame & Shadow (Desktop Right Sweep) */}
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            width: '58%',
-            height: '100%',
-            overflow: 'hidden',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-          className="hero-green-curve-container"
-        >
-          <svg
-            viewBox="0 0 900 1000"
-            preserveAspectRatio="none"
-            style={{ width: '100%', height: '100%', display: 'block' }}
-          >
-            <defs>
-              {/* Soft Drop Shadow for the Cream Frame Structure */}
-              <filter id="creamFrameShadow" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="-14" dy="18" stdDeviation="22" floodColor="#000000" floodOpacity="0.10" />
-              </filter>
+      <section className="hv-hero">
+        <img src="/assets/leaf.png" alt="" aria-hidden="true" className="hv-leaf hv-leaf-left" />
 
-              {/* Translucent Warm Cream Gradient for Frame Ribbon (Image 4) */}
-              <linearGradient id="creamFrameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ede3d1" stopOpacity="0.80" />
-                <stop offset="50%" stopColor="#e5dcce" stopOpacity="0.74" />
-                <stop offset="100%" stopColor="#ded2bf" stopOpacity="0.68" />
-              </linearGradient>
-
-              {/* Deep Olive/Forest Green Gradient */}
-              <linearGradient id="heroGreenBase" x1="15%" y1="0%" x2="85%" y2="100%">
-                <stop offset="0%" stopColor="#2c4c2f" />
-                <stop offset="50%" stopColor="#223d26" />
-                <stop offset="100%" stopColor="#142617" />
-              </linearGradient>
-
-              {/* Lighter Sage Facet Gradient (Image 4 top right corner) */}
-              <linearGradient id="heroFacetLight" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#5a7b5a" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="#3c5b3d" stopOpacity="0.9" />
-              </linearGradient>
-            </defs>
-
-            {/* Layer A: Outer Cream Frame Ribbon / Structure with Soft Shadow & Translucency */}
-            <path
-              d="M 310 0
-                 C 140 160, 20 400, 70 650
-                 C 115 840, 260 950, 480 975
-                 C 670 996, 820 965, 900 935
-                 L 900 0 Z"
-              fill="url(#creamFrameGrad)"
-              filter="url(#creamFrameShadow)"
+        <div className="hv-photo" aria-hidden="false">
+          <span className="hv-photo-crescent" aria-hidden="true" />
+          <span className="hv-photo-gold" aria-hidden="true" />
+          <div className="hv-photo-clip">
+            <img
+              src="/assets/main-character.jpeg"
+              alt="Chef Missy preparing fresh meals"
+              loading="eager"
             />
-
-            {/* Layer B: Main Organic Forest Green Shape */}
-            <path
-              d="M 360 0
-                 C 200 170, 80 410, 130 655
-                 C 170 835, 310 935, 520 955
-                 C 690 970, 830 945, 900 920
-                 L 900 0 Z"
-              fill="url(#heroGreenBase)"
-            />
-
-            {/* Layer C: Top-Right Diagonal Geometric Facet (per Image 4) */}
-            <path
-              d="M 580 0 L 900 0 L 900 260 L 710 180 Z"
-              fill="url(#heroFacetLight)"
-            />
-          </svg>
+          </div>
         </div>
 
-        {/* Mobile/Small-Screen Smooth Green Bottom Mound Backdrop (per mobile reference) */}
-        <div
-          aria-hidden="true"
-          className="hero-green-curve-mobile"
-          style={{
-            display: 'none',
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: '44%',
-            overflow: 'hidden',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        >
-          <svg
-            viewBox="0 0 600 420"
-            preserveAspectRatio="none"
-            style={{ width: '100%', height: '100%', display: 'block' }}
-          >
-            <defs>
-              <linearGradient id="creamFrameGradMobile" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ede3d1" stopOpacity="0.82" />
-                <stop offset="55%" stopColor="#e5dcce" stopOpacity="0.72" />
-                <stop offset="100%" stopColor="#ded2bf" stopOpacity="0.65" />
-              </linearGradient>
-              <linearGradient id="heroGreenBaseMobile" x1="20%" y1="0%" x2="80%" y2="100%">
-                <stop offset="0%" stopColor="#2c4c2f" />
-                <stop offset="50%" stopColor="#223d26" />
-                <stop offset="100%" stopColor="#142617" />
-              </linearGradient>
-              <linearGradient id="heroFacetLightMobile" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#4f6f4f" stopOpacity="0.55" />
-                <stop offset="100%" stopColor="#2a472b" stopOpacity="0.82" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M 0 185 C 145 78, 435 55, 600 135 L 600 420 L 0 420 Z"
-              fill="url(#creamFrameGradMobile)"
-            />
-            <path
-              d="M 0 218 C 160 112, 435 92, 600 164 L 600 420 L 0 420 Z"
-              fill="url(#heroGreenBaseMobile)"
-            />
-            <path
-              d="M 380 124 C 465 130, 540 144, 600 164 L 600 280 L 460 220 Z"
-              fill="url(#heroFacetLightMobile)"
-            />
-          </svg>
-        </div>
-
-        {/* 2. Botanical Foliage Leaves from /assets/leaf.png */}
-        {/* Top-Right Hanging Branch (Tuned matte botanical filter & framing angle) */}
-        <img
-          src="/assets/leaf.png"
-          alt=""
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: '-40px',
-            right: '-20px',
-            width: '360px',
-            transform: 'rotate(185deg) scaleX(-1)',
-            pointerEvents: 'none',
-            zIndex: 12,
-            filter: 'brightness(0.85) contrast(1.18) saturate(0.82) sepia(0.06) drop-shadow(0 18px 30px rgba(0,0,0,0.36))',
-          }}
-          className="hero-leaf-top-right"
-        />
-
-        {/* Bottom-Right Emerging Branch (Tuned matte botanical filter & framing angle) */}
-        <img
-          src="/assets/leaf.png"
-          alt=""
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            bottom: '50px',
-            right: '-40px',
-            width: '380px',
-            transform: 'rotate(-28deg) scaleX(-1)',
-            pointerEvents: 'none',
-            zIndex: 12,
-            filter: 'brightness(0.85) contrast(1.18) saturate(0.82) sepia(0.06) drop-shadow(0 18px 28px rgba(0,0,0,0.4))',
-          }}
-          className="hero-leaf-bottom-right"
-        />
-
-        {/* Faint Mid-Left Floating Branch (Rotated 20deg anti-clockwise per user instruction) */}
-        <img
-          src="/assets/leaf.png"
-          alt=""
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            bottom: '180px',
-            left: '-80px',
-            width: '320px',
-            transform: 'rotate(22deg)',
-            opacity: 0.22,
-            pointerEvents: 'none',
-            zIndex: 1,
-            filter: 'blur(0.5px)',
-          }}
-          className="hero-leaf-left"
-        />
-
-        {/* 3. Main Hero Content Row (Left Copy, Center Plate) */}
-        <div
-          className="hero-container"
-          style={{
-            position: 'relative',
-            zIndex: 4,
-            maxWidth: '1280px',
-            margin: '0 auto',
-            width: '100%',
-            padding: '32px 24px 48px',
-          }}
-        >
-          <div className="hero-main-layout">
-            
-            {/* Left Column: Heading, Subhead, CTAs & Proof Row (Fades out with scroll) */}
-            <div
-              ref={heroContentRef}
-              className="hero-left-column"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                willChange: 'transform, opacity',
-              }}
-            >
-              <div
-                className="hero-kicker-row"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  marginBottom: '14px',
-                }}
-              >
-                <span
-                  className="hero-kicker-text"
-                  style={{
-                    fontSize: '0.75rem',
-                    letterSpacing: '2.5px',
-                    color: '#2c3917',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    display: 'block',
-                  }}
-                >
-                  Private Chef Service
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="hero-kicker-line"
-                  style={{
-                    width: '36px',
-                    height: '1px',
-                    backgroundColor: '#7a8764',
-                    opacity: 0.7,
-                  }}
-                />
-              </div>
-
-              <h1
-                className="hero-main-heading"
-                style={{
-                  fontFamily: "var(--font-heading, 'Playfair Display', Georgia, serif)",
-                  fontSize: 'clamp(2.5rem, 3.7vw, 3.6rem)',
-                  fontWeight: 600,
-                  color: '#162215',
-                  lineHeight: 1.14,
-                  margin: '0 0 18px',
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                Bespoke culinary
-                <br />
-                service prepared
-                <br />
-                <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#1e3320', textDecoration: 'underline', textDecorationThickness: '1px', textUnderlineOffset: '6px' }}>
-                  fresh
-                </span>{' '}
-                for your home.
-              </h1>
-
-              <p
-                className="hero-body-copy"
-                style={{
-                  fontSize: '0.94rem',
-                  color: '#5c564c',
-                  lineHeight: 1.65,
-                  margin: '0 0 32px',
-                  maxWidth: '440px',
-                  textWrap: 'pretty',
-                }}
-              >
-                Chef Missy creates seasonal organic meals customized to your household dossier and portion needs. Sourced fresh from local growers, prepared in small batches, and delivered directly to your door.
-              </p>
-
-              {/* 3-Part Proof Row on Left */}
-              <div
-                className="hero-left-proof-row"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '20px',
-                  paddingTop: '20px',
-                  borderTop: '1px solid #e7e2d6',
-                  maxWidth: '520px',
-                }}
-              >
-                <div className="hero-proof-item" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div className="hero-proof-icon" style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#edf3e8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Leaf size={16} color="#254228" />
-                  </div>
-                  <div>
-                    <strong className="hero-proof-title" style={{ display: 'block', fontSize: '0.80rem', color: '#1c301d', fontWeight: 700 }}>100% Organic</strong>
-                    <span className="hero-proof-sub" style={{ fontSize: '0.68rem', color: '#716c62' }}>Farm Fresh Ingredients</span>
-                  </div>
-                </div>
-
-                <div className="hero-proof-divider" style={{ width: '1px', height: '26px', backgroundColor: '#dcd5ca' }} />
-
-                <div className="hero-proof-item" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div className="hero-proof-icon" style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#f4efe6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <ChefHat size={16} color="#1c301d" />
-                  </div>
-                  <div>
-                    <strong className="hero-proof-title" style={{ display: 'block', fontSize: '0.80rem', color: '#1c301d', fontWeight: 700 }}>Expert Chef</strong>
-                    <span className="hero-proof-sub" style={{ fontSize: '0.68rem', color: '#716c62' }}>Professional Quality</span>
-                  </div>
-                </div>
-
-                <div className="hero-proof-divider" style={{ width: '1px', height: '26px', backgroundColor: '#dcd5ca' }} />
-
-                <div className="hero-proof-item" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div className="hero-proof-icon" style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: '#f4efe6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <Truck size={16} color="#1c301d" />
-                  </div>
-                  <div>
-                    <strong className="hero-proof-title" style={{ display: 'block', fontSize: '0.80rem', color: '#1c301d', fontWeight: 700 }}>On-Time Delivery</strong>
-                    <span className="hero-proof-sub" style={{ fontSize: '0.68rem', color: '#716c62' }}>Freshly Prepared</span>
-                  </div>
-                </div>
-              </div>
+        <div className="hv-inner">
+          <div className="hv-copy">
+            <div className="hv-kicker">
+              <span>Private Chef Service</span>
+              <span className="hv-kicker-line" aria-hidden="true" />
             </div>
 
-            {/* Center Column: Traveling & Shape-Shifting Plate with sprig behind */}
-            <div
-              ref={plateAnchorRef}
-              className="hero-center-plate-container"
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                zIndex: 15,
-              }}
-            >
-              {/* Green sprig peeking out behind upper left rim of plate */}
-              <img
-                ref={sprigRef}
-                src="/assets/leaf.png"
-                alt=""
-                aria-hidden="true"
-                className="hero-sprig-behind"
-                style={{
-                  position: 'absolute',
-                  top: '-15px',
-                  left: '-35px',
-                  width: '170px',
-                  transform: 'rotate(-55deg)',
-                  opacity: 0.95,
-                  pointerEvents: 'none',
-                  zIndex: 0,
-                  filter: 'brightness(0.85) contrast(1.18) saturate(0.82) sepia(0.06) drop-shadow(0 4px 12px rgba(0,0,0,0.25))',
-                  willChange: 'opacity',
-                }}
-              />
+            <h1 className="hv-heading">
+              Less time cooking.
+              <br />
+              More time{' '}
+              <span className="hv-fresh">
+                together
+                <svg viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M3 9 C 30 3, 70 2, 117 6" />
+                </svg>
+              </span>
+              {'.'}
+            </h1>
 
-              {/* Master Traveling & Morphing Plate Container */}
-              <div
-                ref={plateRef}
-                className="hero-rotating-plate"
-                style={{
-                  position: 'relative',
-                  zIndex: 2,
-                  width: '450px',
-                  height: '450px',
-                  maxWidth: '85vw',
-                  maxHeight: '85vw',
-                  willChange: 'transform',
-                  transformOrigin: '50% 50%',
-                  backfaceVisibility: 'hidden',
-                }}
-              >
-                {/* Layer 1: Hero Plate (Round photo with clip & circular shadow) */}
-                <div
-                  ref={heroPlateLayerRef}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    borderRadius: '50%',
-                    overflow: 'hidden',
-                    backgroundColor: '#ffffff',
-                    boxShadow:
-                      '0 32px 75px -12px rgba(0, 0, 0, 0.45), 0 14px 30px -6px rgba(0, 0, 0, 0.25)',
-                    opacity: 1,
-                    zIndex: 5,
-                    willChange: 'opacity',
-                    backfaceVisibility: 'hidden',
-                    transform: 'translateZ(0)',
-                  }}
-                >
-                  <img
-                    src="/assets/hero-plate.jpg"
-                    alt="Chef Missy signature culinary plate"
-                    loading="eager"
-                    decoding="sync"
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      transform: 'scale(1.04)',
-                      display: 'block',
-                      pointerEvents: 'none',
-                      userSelect: 'none',
-                    }}
-                    onError={(e) => {
-                      e.currentTarget.src = '/assets/public-hero-culinary.jpg';
-                    }}
-                  />
-                </div>
+            <p className="hv-body">
+              I prepare meals to suit your family’s tastes, routines and dietary needs. Choose the
+              dishes you love and tell me how you like them.
+            </p>
 
-                {/* Layer 2: 2nd Section Plate (Shape-shifted Salmon Plate on Transparent Canvas) */}
-                <div
-                  ref={secondPlateLayerRef}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: 0,
-                    visibility: 'hidden',
-                    zIndex: 15,
-                    willChange: 'opacity',
-                    backfaceVisibility: 'hidden',
-                    transform: 'translateZ(0)',
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <img
-                    src="/assets/2nd-section-plate.png"
-                    alt="Chef Missy grilled salmon plate"
-                    loading="eager"
-                    decoding="sync"
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'contain',
-                      display: 'block',
-                      transform: 'scale(1.14) translateZ(0)',
-                      filter: 'drop-shadow(0 28px 44px rgba(0, 0, 0, 0.32))',
-                      pointerEvents: 'none',
-                      userSelect: 'none',
-                    }}
-                  />
-                </div>
-              </div>
+            <div className="hv-actions">
+              <button type="button" className="hv-btn-primary" onClick={() => scrollToSection('service')}>
+                <span>Explore Our Service</span>
+                <ArrowRight size={16} />
+              </button>
+              <button type="button" className="hv-btn-link" onClick={() => scrollToSection('how-it-works')}>
+                Learn More
+              </button>
             </div>
           </div>
         </div>
 
-        {/* 4. Full-Width Bottom Dark Forest Green Ribbon Bar */}
-        <div
-          className="hero-bottom-ribbon"
-          style={{
-            position: 'relative',
-            zIndex: 10,
-            backgroundColor: '#162817',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-            padding: '24px 24px',
-          }}
-        >
-          <div
-            style={{
-              maxWidth: '1240px',
-              margin: '0 auto',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '24px',
-              alignItems: 'center',
-            }}
-            className="hero-bottom-ribbon-grid"
-          >
-            {/* Col 1 */}
-            <div className="hero-ribbon-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px' }}>
-              <Leaf size={28} color="#a6bc9f" strokeWidth={1.8} className="hero-ribbon-icon" />
-              <div>
-                <strong className="hero-ribbon-title" style={{ display: 'block', fontSize: '0.96rem', color: '#ffffff', fontWeight: 600 }}>Fresh &amp; Organic</strong>
-                <span className="hero-ribbon-sub" style={{ fontSize: '0.72rem', color: '#a6bc9f' }}>Always</span>
+        <div className="hv-ribbon-wrap">
+          <div className="hv-ribbon">
+            <img src="/assets/leaf.png" alt="" aria-hidden="true" className="hv-ribbon-leaf hv-ribbon-leaf-l" />
+            <img src="/assets/leaf.png" alt="" aria-hidden="true" className="hv-ribbon-leaf hv-ribbon-leaf-r" />
+            {[
+              { Icon: ShieldCheck, title: 'Professional Chef', sub: 'Expert culinary care' },
+              { Icon: Users, title: 'Personalised Menus', sub: 'Your family’s tastes' },
+              { Icon: Heart, title: 'Made with Care', sub: 'Your family’s wellbeing' },
+            ].map(({ Icon, title, sub }) => (
+              <div key={title} className="hv-ribbon-item">
+                <Icon size={22} strokeWidth={1.5} />
+                <span>
+                  <strong>{title}</strong>
+                  <small>{sub}</small>
+                </span>
               </div>
-            </div>
-
-            {/* Col 2 */}
-            <div
-              className="hero-ribbon-item hero-ribbon-divider-col"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '14px',
-                borderLeft: '1px solid rgba(255, 255, 255, 0.15)',
-                borderRight: '1px solid rgba(255, 255, 255, 0.15)',
-              }}
-            >
-              <Award size={28} color="#a6bc9f" strokeWidth={1.8} className="hero-ribbon-icon" />
-              <div>
-                <strong className="hero-ribbon-title" style={{ display: 'block', fontSize: '0.96rem', color: '#ffffff', fontWeight: 600 }}>Premium Quality</strong>
-                <span className="hero-ribbon-sub" style={{ fontSize: '0.72rem', color: '#a6bc9f' }}>Guaranteed</span>
-              </div>
-            </div>
-
-            {/* Col 3 */}
-            <div className="hero-ribbon-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px' }}>
-              <Heart size={28} color="#a6bc9f" strokeWidth={1.8} className="hero-ribbon-icon" />
-              <div>
-                <strong className="hero-ribbon-title" style={{ display: 'block', fontSize: '0.96rem', color: '#ffffff', fontWeight: 600 }}>Made with Care</strong>
-                <span className="hero-ribbon-sub" style={{ fontSize: '0.72rem', color: '#a6bc9f' }}>Just for you</span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
       {/* =========================================================================
-          Tagline Reveal Section with Plate Landing Target (Our Commitment)
+          Our Commitment: headline on the left, framed family photo on a green block on the right
           ========================================================================= */}
-      <section
-        className="tagline-section"
-        style={{
-          padding: '96px 24px',
-          backgroundColor: '#ffffff',
-          borderBottom: '1px solid #ece7de',
-          position: 'relative',
-          overflowX: 'clip',
-        }}
-      >
-        <div
-          className="tagline-section-layout"
-          style={{
-            maxWidth: '1240px',
-            margin: '0 auto',
-            display: 'grid',
-            gridTemplateColumns: '1.15fr 1fr',
-            alignItems: 'center',
-            gap: '48px',
-            minHeight: '460px',
-          }}
-        >
-          {/* Left Column: Commitment Tagline */}
-          <div className="tagline-text-col" style={{ textAlign: 'left' }}>
-            <span
-              className="tagline-kicker"
-              style={{
-                fontSize: '0.75rem',
-                letterSpacing: '2px',
-                color: '#716c62',
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                display: 'block',
-                marginBottom: '20px',
-              }}
-            >
-              Our Commitment
-            </span>
-            <p
-              ref={taglineRef}
-              style={{
-                fontFamily: "var(--font-heading, 'Playfair Display', Georgia, serif)",
-                fontSize: 'clamp(2rem, 3.2vw, 2.75rem)',
-                color: '#1a240e',
-                lineHeight: 1.32,
-                fontWeight: 600,
-                margin: '0 0 20px',
-                textWrap: 'balance',
-              }}
-              className="public-tagline-text"
-            >
-              {taglineWords.map((word, idx) => (
-                <span
-                  key={idx}
-                  className="public-tagline-word"
-                  style={{
-                    display: 'inline-block',
-                    marginRight: '0.3em',
-                    color: '#716c62',
-                    opacity: 0.3,
-                    transition: 'color 350ms cubic-bezier(0.22, 1, 0.36, 1), opacity 350ms cubic-bezier(0.22, 1, 0.36, 1)',
-                    willChange: 'color, opacity',
-                  }}
-                >
-                  {word}
-                </span>
-              ))}
-            </p>
-            <span className="tagline-caption" style={{ fontSize: '0.88rem', color: '#716c62', fontStyle: 'italic', display: 'block' }}>
-              Wild-caught seafood, pasture-raised meats &amp; local organic harvest.
-            </span>
+      <section className="cm-section">
+        {/* soft pale wave shapes on the white background */}
+        <svg className="cm-waves" viewBox="0 0 1440 640" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 120 C 260 40, 520 60, 760 0 L 0 0 Z" fill="#f3f1e9" />
+          <path d="M1440 0 L 1440 120 C 1300 70, 1160 90, 1000 40 C 940 22, 900 8, 880 0 Z" fill="#eef0e6" />
+        </svg>
+        {/* bottom wave: mirrored at the top of the next section so the two blend with no hard edge */}
+        <svg className="cm-wave-bottom" viewBox="0 0 1440 170" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 170 L 0 0 C 240 50, 520 130, 900 90 C 1120 68, 1300 120, 1440 90 L 1440 170 Z" fill="#f4f2ea" />
+        </svg>
+        <img src="/assets/leaf.png" alt="" aria-hidden="true" className="cm-leaf cm-leaf-bl" />
+
+        <div className="cm-layout">
+          <div className="cm-copy">
+            <div className="cm-kicker">
+              <span>Our Commitment</span>
+              <span className="cm-kicker-line" aria-hidden="true" />
+            </div>
+            <h2 className="cm-heading">
+              Good food. More
+              <br />
+              <span className="cm-italic">
+                family
+                <svg viewBox="0 0 160 16" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M2 12 C 40 4, 100 2, 158 7" />
+                </svg>
+              </span>{' '}
+              time.
+            </h2>
+            <p className="cm-caption">I adapt each dish to the way your family likes to eat.</p>
           </div>
 
-          {/* Right Column: Destination Landing Target for the Jumping Plate */}
-          <div
-            ref={plateTargetRef}
-            className="plate-landing-target"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: '450px',
-              position: 'relative',
-            }}
-          >
-            {/* Tilted Oval Circles around 2nd-section-plate */}
-            <svg
-              viewBox="0 0 600 500"
-              className="tagline-ovals-svg"
-              style={{
-                position: 'absolute',
-                width: '124%',
-                maxWidth: '580px',
-                height: 'auto',
-                pointerEvents: 'none',
-                zIndex: 0,
-                overflow: 'visible',
-              }}
-            >
-              {/* Outer Tilted Oval Ring */}
-              <ellipse
-                cx="300"
-                cy="250"
-                rx="285"
-                ry="195"
-                transform="rotate(-8 300 250)"
-                fill="none"
-                stroke="#e2dacb"
-                strokeWidth="1.2"
-                opacity="0.6"
+          <div className="cm-visual">
+            <span className="cm-green-block" aria-hidden="true" />
+            <figure className="cm-frame">
+              <img
+                src="/assets/family.jpeg"
+                alt="A family sharing dishes served from glass containers at the table"
+                loading="lazy"
               />
-              {/* Middle Tilted Oval Ring (subtle dashed accent) */}
-              <ellipse
-                cx="300"
-                cy="250"
-                rx="258"
-                ry="178"
-                transform="rotate(-18 300 250)"
-                fill="none"
-                stroke="#c7baa4"
-                strokeWidth="1.2"
-                strokeDasharray="8 6"
-                opacity="0.45"
-              />
-              {/* Inner Tilted Oval Ring */}
-              <ellipse
-                cx="300"
-                cy="250"
-                rx="232"
-                ry="158"
-                transform="rotate(-13 300 250)"
-                fill="none"
-                stroke="#d3c7b2"
-                strokeWidth="1.5"
-                opacity="0.65"
-              />
-            </svg>
-
-            {/* Soft ambient pedestal ring beneath the plate */}
-            <div
-              style={{
-                width: '420px',
-                height: '420px',
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0) 70%)',
-                position: 'absolute',
-                pointerEvents: 'none',
-              }}
-            />
+            </figure>
+            <img src="/assets/leaf.png" alt="" aria-hidden="true" className="cm-leaf cm-leaf-tr" />
           </div>
         </div>
       </section>
@@ -1530,11 +623,10 @@ export default function PublicWebsite() {
           The Service Pillars: Problem to Solution
           ========================================================================= */}
       <section
-        ref={serviceSectionRef}
         id="service"
-        className="service-section"
+        className="service-section service-revealed"
         style={{
-          padding: '72px 24px 84px',
+          padding: '56px 24px 64px',
           backgroundColor: '#ffffff',
           position: 'relative',
           overflow: 'hidden',
@@ -1543,19 +635,19 @@ export default function PublicWebsite() {
       >
         {/* Expanding circle stage: starts as olive dot (30% -> 100%), opens into botanical cream canvas */}
         <div
-          ref={serviceCircleOverlayRef}
           aria-hidden="true"
           style={{
             position: 'absolute',
             inset: 0,
             background: 'linear-gradient(180deg, #faf7ef 0%, #f5f0e2 52%, #f8f4ea 100%)',
-            clipPath: 'circle(6px at 50% 34px)',
-            WebkitClipPath: 'circle(6px at 50% 34px)',
             pointerEvents: 'none',
             zIndex: 1,
-            willChange: 'clip-path',
           }}
         >
+          {/* Mirror of the previous section's bottom wave (same colour and height, flipped) */}
+          <svg className="service-wave-top" viewBox="0 0 1440 170" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 0 L 0 170 C 240 120, 520 40, 900 80 C 1120 102, 1300 50, 1440 80 L 1440 0 Z" fill="#f4f2ea" />
+          </svg>
           {/* Ambient soft blurred botanical leaf shadows matching reference */}
           <img
             src="/assets/leaf.png"
@@ -1744,13 +836,11 @@ export default function PublicWebsite() {
         />
 
         <div
-          ref={serviceContentRef}
           style={{
             maxWidth: '1160px',
             margin: '0 auto',
             position: 'relative',
             zIndex: 3,
-            pointerEvents: 'none',
           }}
         >
           <div style={{ textAlign: 'center', marginBottom: '36px' }}>
@@ -1805,12 +895,7 @@ export default function PublicWebsite() {
             >
               <span className="service-reveal-line-mask">
                 <span className="service-reveal-step service-step-1">
-                  <span style={{ color: '#455c24', fontStyle: 'italic', fontWeight: 500 }}>Fresh,</span> home-cooked food without
-                </span>
-              </span>
-              <span className="service-reveal-line-mask">
-                <span className="service-reveal-step service-step-2">
-                  the shopping or kitchen <span style={{ color: '#455c24', fontStyle: 'italic', fontWeight: 500 }}>stress</span>
+                  Home cooking that <span style={{ color: '#455c24', fontStyle: 'italic', fontWeight: 500 }}>fits your family</span>
                 </span>
               </span>
             </h2>
@@ -1818,17 +903,7 @@ export default function PublicWebsite() {
             <p className="service-subtitle" style={{ fontSize: '0.9375rem', color: '#565147', maxWidth: '680px', margin: '0 auto', lineHeight: 1.55 }}>
               <span className="service-reveal-line-mask">
                 <span className="service-reveal-step service-step-3">
-                  Unlike takeout or commercial meal kits, Chef Missy prepares wholesome
-                </span>
-              </span>
-              <span className="service-reveal-line-mask">
-                <span className="service-reveal-step service-step-4">
-                  dinners from scratch with care, customized directly to your family’s tastes
-                </span>
-              </span>
-              <span className="service-reveal-line-mask">
-                <span className="service-reveal-step service-step-5">
-                  and portion needs.
+                  Tell me how your family likes each dish, from milder flavours for the children to a favourite sauce served on the side.
                 </span>
               </span>
             </p>
@@ -1886,8 +961,8 @@ export default function PublicWebsite() {
             {[
               {
                 Icon: Leaf,
-                title: 'Whole Food Farm Sourcing',
-                desc: 'Pasture raised meats, wild caught seafood, and seasonal produce sourced from regional organic growers. No factory processed ingredients or chemical additives.',
+                title: 'Your ingredients',
+                desc: 'You can shop using the list I provide, or ask me to shop for you for an additional AED 50.',
                 img: '/assets/service-card-farm.jpg',
                 imgWidth: '94%',
                 imgBottom: '-4px',
@@ -1897,25 +972,25 @@ export default function PublicWebsite() {
                 descStep: 9,
               },
               {
-                Icon: ShieldCheck,
-                title: 'Individual Allergen Care',
-                desc: 'Every meal is prepared according to your dietary needs and allergies, discussed directly with each family to ensure complete peace of mind.',
-                img: '/assets/service-card-allergen.jpg',
-                imgWidth: '92%',
-                imgBottom: '-2px',
-                imgRight: '-2px',
+                Icon: Heart,
+                title: 'Meals for the whole family',
+                desc: 'Choose dishes for adults and children, with portions and flavours that suit your family. Let me know if you’d like anything prepared or packed separately.',
+                img: '/assets/service-card-portions.jpg',
+                imgWidth: '88%',
+                imgBottom: '-26px',
+                imgRight: '-12px',
                 cardStep: 8,
                 titleStep: 9,
                 descStep: 10,
               },
               {
-                Icon: ChefHat,
-                title: 'Family-Sized Portions',
-                desc: 'Choose dishes that suit everyone at your table, from wholesome family mains to options suitable for young children (ages 1–5).',
-                img: '/assets/service-card-portions.jpg',
-                imgWidth: '88%',
-                imgBottom: '-26px',
-                imgRight: '-12px',
+                Icon: ShieldCheck,
+                title: 'Food allergies and preferences',
+                desc: 'Please share any allergies or dietary needs before booking. I’ll discuss them with you. I may be unable to accommodate severe allergies.',
+                img: '/assets/service-card-allergen.jpg',
+                imgWidth: '92%',
+                imgBottom: '-2px',
+                imgRight: '-2px',
                 cardStep: 9,
                 titleStep: 10,
                 descStep: 11,
@@ -2041,11 +1116,10 @@ export default function PublicWebsite() {
           How It Works: 3 Steps
           ========================================================================= */}
       <section
-        ref={howItWorksRef}
         id="how-it-works"
-        className="how-section"
+        className="how-section steps-revealed"
         style={{
-          padding: '84px 24px 96px',
+          padding: '60px 24px 68px',
           background: 'linear-gradient(180deg, #f8f4ea 0%, #f6f2e5 55%, #f9f6ed 100%)',
           borderBottom: '1px solid #ece7de',
           position: 'relative',
@@ -2305,9 +1379,9 @@ export default function PublicWebsite() {
                 textWrap: 'balance',
               }}
             >
-              How our private chef{' '}
+              How your{' '}
               <span style={{ fontStyle: 'italic', color: '#455c24', fontWeight: 500 }}>
-                cooking service
+                meal prep
               </span>{' '}
               works
             </h2>
@@ -2323,7 +1397,7 @@ export default function PublicWebsite() {
                 textWrap: 'pretty',
               }}
             >
-              Three simple steps to fresh, chef-prepared meals for your family.
+              Three simple steps, from your family’s preferences to freshly prepared meals.
             </p>
 
             <span
@@ -2388,22 +1462,22 @@ export default function PublicWebsite() {
               {[
                 {
                   num: '1',
-                  title: 'Register your profile',
-                  desc: 'Create your family account and let us know if anyone has food allergies or ingredient preferences.',
+                  title: 'Tell me about your family',
+                  desc: 'Create your profile and share your family’s favourite foods, dietary needs and any ingredients you’d like me to avoid.',
                   stepIdx: 4,
                   icon: <UserPlus size={29} strokeWidth={1.6} color="#2d401e" />,
                 },
                 {
                   num: '2',
                   title: 'Plan your menu',
-                  desc: 'Browse our seasonal dishes and select up to 7 delicious meals for your upcoming meal preparation.',
+                  desc: 'Select your preferred date at least 48 hours in advance. Choose up to seven dishes, add any special requests and submit your menu for my review.',
                   stepIdx: 5,
                   icon: <Calendar size={28} strokeWidth={1.6} color="#2d401e" />,
                 },
                 {
                   num: '3',
-                  title: 'Prepared fresh by Chef Missy',
-                  desc: 'Chef Missy sources fresh ingredients and prepares your selected meals from scratch, thoughtfully portioned and packaged for your family.',
+                  title: 'Enjoy freshly prepared meals',
+                  desc: 'Once I approve your menu, you’ll find your shopping list in your account. I’ll prepare and pack each dish for your family.',
                   stepIdx: 6,
                   icon: (
                     <svg
@@ -2529,6 +1603,39 @@ export default function PublicWebsite() {
                 </div>
               ))}
             </div>
+
+            {/* Preparation times: framed photo on a green block (mirrors Our Commitment) + text */}
+            <div className="how-visit-note">
+              <div className="how-visit-visual">
+                <span className="how-visit-green" aria-hidden="true" />
+                <figure className="how-visit-frame">
+                  <img
+                    src="/assets/main-char-2.jpeg"
+                    alt="Chef Missy portioning freshly cooked dishes into glass containers"
+                    loading="lazy"
+                  />
+                </figure>
+              </div>
+              <div className="how-visit-copy">
+                <div className="cm-kicker">
+                  <span>Good to Know</span>
+                  <span className="cm-kicker-line" aria-hidden="true" />
+                </div>
+                <h3 className="how-visit-heading">
+                  Preparation{' '}
+                  <span className="cm-italic">
+                    times
+                    <svg viewBox="0 0 160 16" preserveAspectRatio="none" aria-hidden="true">
+                      <path d="M2 12 C 40 4, 100 2, 158 7" />
+                    </svg>
+                  </span>
+                </h3>
+                <p className="how-visit-caption">
+                  Most meals are prepared in the morning, from 10:00 AM. Afternoon slots from 3:00 PM can be arranged
+                  in advance, subject to availability.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -2536,7 +1643,7 @@ export default function PublicWebsite() {
       {/* =========================================================================
           FAQ Section: Objection Handling
           ========================================================================= */}
-      <section id="faq" className="faq-section" style={{ padding: '80px 24px', backgroundColor: '#ffffff', borderBottom: '1px solid #ece7de' }}>
+      <section id="faq" className="faq-section" style={{ padding: '56px 24px', backgroundColor: '#ffffff', borderBottom: '1px solid #ece7de' }}>
         <div style={{ maxWidth: '820px', margin: '0 auto' }}>
           <div className="faq-header" style={{ textAlign: 'center', marginBottom: '48px' }}>
             <span className="faq-eyebrow" style={{ fontSize: '0.75rem', letterSpacing: '1.5px', color: '#716c62', fontWeight: 600, textTransform: 'uppercase' }}>
@@ -2556,7 +1663,7 @@ export default function PublicWebsite() {
               Frequently asked questions
             </h2>
             <p className="faq-subtitle" style={{ fontSize: '0.9375rem', color: '#5c564c', margin: 0, textWrap: 'pretty' }}>
-              Details on food preparation, dietary safeguards, and scheduling.
+              Answers to common questions about menus, ingredients and bookings.
             </p>
           </div>
 
@@ -2624,7 +1731,7 @@ export default function PublicWebsite() {
       {/* =========================================================================
           Final Call to Action: Risk Reversal & Access
           ========================================================================= */}
-      <section className="cta-section" style={{ padding: '80px 24px', backgroundColor: '#faf8f4', textAlign: 'center' }}>
+      <section className="cta-section" style={{ padding: '56px 24px', backgroundColor: '#faf8f4', textAlign: 'center' }}>
         <div style={{ maxWidth: '680px', margin: '0 auto' }}>
           <h2
             className="cta-heading"
@@ -2637,15 +1744,15 @@ export default function PublicWebsite() {
               textWrap: 'balance',
             }}
           >
-            Experience fresh, chef-prepared meals for your family
+            Ready to plan your family’s menu?
           </h2>
           <p className="cta-subtitle" style={{ fontSize: '1rem', color: '#5c564c', lineHeight: 1.6, margin: '0 0 32px', textWrap: 'pretty' }}>
-            Create an account to browse the seasonal menu, select your favorite dishes, and choose your preferred date.
+            Create an account to explore the menu, save your favourites and share your family’s preferences.
           </p>
 
           <div className="cta-actions" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <Link
-              to={user ? '/home' : '/register'}
+              to={user ? (user.role === 'admin' ? '/admin' : '/cart') : '/register'}
               className="cta-primary-btn"
               style={{
                 display: 'inline-flex',
@@ -2662,7 +1769,7 @@ export default function PublicWebsite() {
                 boxShadow: '0 4px 14px rgba(72, 92, 36, 0.25)',
               }}
             >
-              <span>{user ? 'Plan Your Menu' : 'Create an Account'}</span>
+              <span>{user ? (user.role === 'admin' ? 'Open Chef Portal' : 'Plan Your Menu') : 'Create Account'}</span>
               <ArrowRight size={15} />
             </Link>
 
@@ -2809,7 +1916,7 @@ export default function PublicWebsite() {
                       textTransform: 'uppercase',
                     }}
                   >
-                    Private Chef Culinary Service
+                    Private Chef Service
                   </span>
                 </div>
               </button>
@@ -2870,6 +1977,18 @@ export default function PublicWebsite() {
             </div>
           </div>
 
+          {/* Contact */}
+          <div className="footer-contact-row">
+            <a href={CONTACT_LINKS.whatsapp} target="_blank" rel="noopener noreferrer" className="footer-contact-link">
+              <MessageCircle size={16} strokeWidth={1.8} />
+              <span>WhatsApp</span>
+            </a>
+            <a href={CONTACT_LINKS.instagram} target="_blank" rel="noopener noreferrer" className="footer-contact-link">
+              <InstagramIcon size={16} />
+              <span>Instagram</span>
+            </a>
+          </div>
+
           <div
             className="footer-bottom-row"
             style={{
@@ -2884,15 +2003,21 @@ export default function PublicWebsite() {
               letterSpacing: '0.01em',
             }}
           >
-            <div>
-              &copy; {new Date().getFullYear()} Private Chef Missy. All rights reserved.
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 18px' }}>
+              <span>&copy; {new Date().getFullYear()} Private Chef Missy. All rights reserved.</span>
+              <Link to="/service-terms" className="footer-legal-link">
+                Service Terms
+              </Link>
+              <Link to="/privacy-policy" className="footer-legal-link">
+                Privacy Policy
+              </Link>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-              <span>Fresh Ingredients</span>
-              <span aria-hidden="true" style={{ color: '#c5a059' }}>&bull;</span>
-              <span>Thoughtful Menus</span>
-              <span aria-hidden="true" style={{ color: '#c5a059' }}>&bull;</span>
-              <span>Prepared For You</span>
+              <span>Professional</span>
+              <span aria-hidden="true" style={{ color: '#c5a059' }}>&middot;</span>
+              <span>Personalised</span>
+              <span aria-hidden="true" style={{ color: '#c5a059' }}>&middot;</span>
+              <span>Made with Care</span>
             </div>
           </div>
         </div>
@@ -3217,6 +2342,7 @@ export default function PublicWebsite() {
           }
           .hero-proof-item {
             flex: 1 1 0 !important;
+            min-width: 0 !important;
             flex-direction: column !important;
             align-items: center !important;
             text-align: center !important;
@@ -3392,7 +2518,8 @@ export default function PublicWebsite() {
           }
           .hero-proof-title {
             font-size: clamp(0.66rem, 2.7vw, 0.78rem) !important;
-            white-space: nowrap !important;
+            white-space: normal !important;
+            line-height: 1.25 !important;
           }
           .hero-proof-sub {
             font-size: 0.61rem !important;
@@ -3745,6 +2872,637 @@ export default function PublicWebsite() {
           background-color: rgba(197, 160, 89, 0.2);
           border-color: rgba(228, 195, 126, 0.78);
           color: #f4dca6;
+        }
+        /* ===== Hero (matches approved mockup) ===== */
+        .hv-hero {
+          position: relative;
+          margin-top: -64px;
+          /* cream background runs up behind the floating navbar; content and photo start below it */
+          padding-top: 96px;
+          background: linear-gradient(100deg, #f7f4ec 0%, #f3f1e8 48%, #edf0e5 100%);
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+          min-height: min(680px, calc(100vh - 16px));
+        }
+        .hv-leaf {
+          position: absolute;
+          pointer-events: none;
+          user-select: none;
+        }
+        .hv-leaf-left {
+          left: -112px;
+          top: 150px;
+          width: 160px;
+          transform: rotate(28deg);
+          opacity: 0.85;
+          z-index: 1;
+          filter: brightness(0.92) saturate(0.85);
+        }
+        .hv-inner {
+          position: relative;
+          z-index: 3;
+          max-width: 1280px;
+          width: 100%;
+          margin: 0 auto;
+          padding: 24px 24px 28px;
+          flex: 1;
+          display: flex;
+          align-items: center;
+          box-sizing: border-box;
+        }
+        .hv-copy {
+          max-width: 520px;
+          padding-left: clamp(0px, 3vw, 40px);
+        }
+        .hv-kicker {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          font-size: 0.74rem;
+          letter-spacing: 3px;
+          font-weight: 600;
+          text-transform: uppercase;
+          color: #2c3917;
+          margin-bottom: 14px;
+        }
+        .hv-kicker-line {
+          width: 52px;
+          height: 1px;
+          background: #9aa58a;
+        }
+        .hv-heading {
+          font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+          font-size: clamp(2.1rem, 3.3vw, 3.15rem);
+          font-weight: 500;
+          line-height: 1.06;
+          letter-spacing: -0.01em;
+          color: #1d3a24;
+          margin: 0 0 16px;
+        }
+        .hv-fresh {
+          position: relative;
+          display: inline-block;
+          font-style: italic;
+        }
+        .hv-fresh svg {
+          position: absolute;
+          left: -4%;
+          bottom: -0.16em;
+          width: 108%;
+          height: 0.3em;
+          overflow: visible;
+        }
+        .hv-fresh path {
+          fill: none;
+          stroke: #c9a45c;
+          stroke-width: 3.2;
+          stroke-linecap: round;
+        }
+        .hv-body {
+          font-size: 0.92rem;
+          line-height: 1.6;
+          color: #5c564c;
+          max-width: 430px;
+          margin: 0 0 26px;
+        }
+        .hv-actions {
+          display: flex;
+          align-items: center;
+          gap: 26px;
+          flex-wrap: wrap;
+        }
+        .hv-btn-primary {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          padding: 11px 22px;
+          border: none;
+          border-radius: 999px;
+          background: #1f3a28;
+          color: #ffffff;
+          font-size: 0.84rem;
+          font-weight: 600;
+          cursor: pointer;
+          box-shadow: 0 10px 22px -10px rgba(20, 40, 24, 0.6);
+        }
+        .hv-btn-primary:hover {
+          background: #17301f;
+        }
+        .hv-btn-link {
+          background: none;
+          border: none;
+          padding: 4px 0;
+          font-size: 0.84rem;
+          font-weight: 600;
+          color: #1f3a28;
+          cursor: pointer;
+          text-decoration: underline;
+          text-decoration-thickness: 1.5px;
+          text-underline-offset: 7px;
+        }
+        /* Photo with a large curved left edge, thin gold arc and sage crescent behind */
+        .hv-photo {
+          position: absolute;
+          top: 92px;
+          right: 0;
+          bottom: 40px;
+          width: 48%;
+          z-index: 2;
+        }
+        .hv-photo-clip,
+        .hv-photo-gold,
+        .hv-photo-crescent {
+          position: absolute;
+          border-radius: 50% 0 0 50% / 64% 0 0 64%;
+        }
+        .hv-photo-crescent {
+          inset: -12px -20px -40px -78px;
+          background: linear-gradient(165deg, #e6e9dc 0%, #dfe4d2 100%);
+          opacity: 0.85;
+        }
+        .hv-photo-gold {
+          inset: -18px 0 -10px -20px;
+          border-left: 2px solid #c9a45c;
+          opacity: 0.9;
+        }
+        .hv-photo-clip {
+          inset: 0;
+          overflow: hidden;
+          box-shadow: -18px 0 40px -24px rgba(30, 40, 20, 0.35);
+        }
+        .hv-photo-clip img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: 62% 30%;
+          display: block;
+        }
+        /* Rounded dark ribbon */
+        .hv-ribbon-wrap {
+          position: relative;
+          z-index: 4;
+          padding: 0 12px 12px;
+        }
+        .hv-ribbon {
+          position: relative;
+          overflow: hidden;
+          max-width: 1400px;
+          margin: 0 auto;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          align-items: center;
+          padding: 14px 28px;
+          border-radius: 24px;
+          background: linear-gradient(90deg, #1e3a27 0%, #18321f 50%, #1e3a27 100%);
+          box-shadow: 0 14px 30px -16px rgba(10, 24, 12, 0.6);
+        }
+        .hv-ribbon-leaf {
+          position: absolute;
+          top: 50%;
+          width: 120px;
+          opacity: 0.16;
+          pointer-events: none;
+          filter: brightness(1.6) saturate(0.4);
+        }
+        .hv-ribbon-leaf-l {
+          left: -36px;
+          transform: translateY(-50%) rotate(-24deg);
+        }
+        .hv-ribbon-leaf-r {
+          right: -36px;
+          transform: translateY(-50%) rotate(24deg) scaleX(-1);
+        }
+        .hv-ribbon-item {
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          color: #eef1e6;
+          padding: 4px 12px;
+        }
+        .hv-ribbon-item + .hv-ribbon-item {
+          border-left: 1px solid rgba(255, 255, 255, 0.22);
+        }
+        .hv-ribbon-item strong {
+          display: block;
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: #ffffff;
+        }
+        .hv-ribbon-item small {
+          display: block;
+          margin-top: 1px;
+          font-size: 0.68rem;
+          color: #b9c7ad;
+        }
+        @media (max-width: 1180px) {
+          .hv-photo {
+            width: 44%;
+          }
+          .hv-copy {
+            max-width: 500px;
+            padding-left: 0;
+          }
+        }
+        /* Tablet & phone: photo below the copy, ribbon stacks */
+        @media (max-width: 960px) {
+          .hv-hero {
+            min-height: 0;
+          }
+          .hv-inner {
+            order: 1;
+            padding: 28px 20px 24px;
+          }
+          .hv-copy {
+            max-width: 640px;
+          }
+          .hv-photo {
+            order: 2;
+            position: relative;
+            inset: auto;
+            width: auto;
+            height: clamp(210px, 50vw, 360px);
+            margin: 0 16px 20px;
+          }
+          .hv-photo-crescent,
+          .hv-photo-gold {
+            display: none;
+          }
+          .hv-photo-clip {
+            border-radius: 28px;
+            box-shadow: 0 18px 40px -22px rgba(30, 40, 20, 0.45);
+          }
+          .hv-ribbon-wrap {
+            order: 3;
+          }
+          .hv-leaf-left {
+            width: 150px;
+            top: 70px;
+            left: -60px;
+            opacity: 0.5;
+          }
+        }
+        @media (max-width: 640px) {
+          .hv-heading {
+            font-size: clamp(1.85rem, 8vw, 2.3rem);
+          }
+          .hv-body {
+            font-size: 0.86rem;
+          }
+          .hv-actions {
+            gap: 18px;
+          }
+          .hv-leaf-left {
+            display: none;
+          }
+          .hv-ribbon {
+            padding: 12px 8px;
+            border-radius: 20px;
+          }
+          .hv-ribbon-item {
+            flex-direction: column;
+            text-align: center;
+            gap: 6px;
+            padding: 2px 6px;
+          }
+          .hv-ribbon-item strong {
+            font-size: 0.74rem;
+          }
+          .hv-ribbon-item small {
+            font-size: 0.6rem;
+          }
+        }
+        /* ===== Our Commitment (matches approved mockup, white background) ===== */
+        .cm-section {
+          position: relative;
+          overflow: hidden;
+          background: #ffffff;
+          padding: 72px 24px;
+        }
+        .cm-waves {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
+          z-index: 0;
+        }
+        .cm-wave-bottom,
+        .service-wave-top {
+          position: absolute;
+          left: 0;
+          width: 100%;
+          height: 130px;
+          pointer-events: none;
+          display: block;
+        }
+        .cm-wave-bottom {
+          bottom: 0;
+          z-index: 0;
+        }
+        .service-wave-top {
+          top: 0;
+          z-index: 0;
+        }
+        .cm-leaf {
+          position: absolute;
+          pointer-events: none;
+          user-select: none;
+          filter: brightness(0.92) saturate(0.85);
+        }
+        .cm-leaf-bl {
+          left: -60px;
+          bottom: 20px;
+          width: 190px;
+          transform: rotate(-32deg);
+          z-index: 1;
+        }
+        .cm-layout {
+          position: relative;
+          z-index: 2;
+          max-width: 1200px;
+          margin: 0 auto;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+          align-items: center;
+          gap: 48px;
+        }
+        .cm-copy {
+          padding-left: clamp(0px, 3vw, 40px);
+        }
+        .cm-kicker {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          font-size: 0.74rem;
+          letter-spacing: 3px;
+          font-weight: 600;
+          text-transform: uppercase;
+          color: #2c3917;
+          margin-bottom: 16px;
+        }
+        .cm-kicker-line {
+          width: 110px;
+          height: 1px;
+          background: #c9a45c;
+          opacity: 0.7;
+        }
+        .cm-heading {
+          font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+          font-size: clamp(2.3rem, 4vw, 3.7rem);
+          font-weight: 500;
+          line-height: 1.1;
+          color: #1d3a24;
+          margin: 0 0 18px;
+        }
+        .cm-italic {
+          position: relative;
+          display: inline-block;
+          font-style: italic;
+        }
+        .cm-italic svg {
+          position: absolute;
+          left: -6%;
+          bottom: -0.18em;
+          width: 118%;
+          height: 0.3em;
+          overflow: visible;
+        }
+        .cm-italic path {
+          fill: none;
+          stroke: #c9a45c;
+          stroke-width: 3;
+          stroke-linecap: round;
+        }
+        .cm-caption {
+          font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+          font-size: 1.22rem;
+          line-height: 1.6;
+          color: #5c564c;
+          margin: 0;
+          max-width: 440px;
+        }
+        .cm-visual {
+          position: relative;
+          padding: 34px 0 34px 0;
+        }
+        .cm-green-block {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 28%;
+          right: -100vw; /* runs to the screen edge; the section clips it */
+          border-radius: 28px 0 0 28px;
+          background: linear-gradient(160deg, #24432c 0%, #1b3622 100%);
+        }
+        .cm-frame {
+          position: relative;
+          margin: 0;
+          width: 92%;
+          aspect-ratio: 16 / 10;
+          border-radius: 22px;
+          overflow: hidden;
+          border: 4px solid #fbf8f1;
+          outline: 1.5px solid #d6bd85;
+          outline-offset: 0;
+          box-shadow: 0 24px 50px -22px rgba(20, 34, 18, 0.55);
+          background: #efe9dc;
+        }
+        .cm-frame img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .cm-leaf-tr {
+          top: -38px;
+          right: -30px;
+          width: 230px;
+          transform: rotate(160deg) scaleY(-1);
+          z-index: 3;
+        }
+        @media (max-width: 960px) {
+          .cm-section {
+            padding: 56px 20px;
+          }
+          .cm-layout {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 28px;
+          }
+          .cm-copy {
+            padding-left: 0;
+          }
+          .cm-visual {
+            padding: 22px 0;
+          }
+          .cm-frame {
+            width: 94%;
+          }
+          .cm-leaf-tr {
+            width: 160px;
+            top: -26px;
+            right: -20px;
+          }
+          .cm-leaf-bl {
+            display: none;
+          }
+        }
+        @media (max-width: 640px) {
+          .cm-heading {
+            font-size: clamp(1.8rem, 8vw, 2.3rem);
+          }
+          .cm-green-block {
+            left: 22%;
+            right: -100vw;
+            border-radius: 22px 0 0 22px;
+          }
+          .cm-frame {
+            border-radius: 18px;
+            border-width: 3px;
+          }
+        }
+        /* Static client photos (replace the old travelling plate) */
+        .hero-photo-frame {
+          width: min(560px, 100%);
+          aspect-ratio: 5 / 4;
+          border-radius: 28px;
+          overflow: hidden;
+          border: 6px solid #f7f4ec;
+          box-shadow: 0 30px 70px -18px rgba(0, 0, 0, 0.45), 0 12px 28px -8px rgba(0, 0, 0, 0.22);
+          background: #e9e2d4;
+        }
+        .tagline-photo-frame {
+          width: 100%;
+          max-width: 500px;
+          justify-self: center;
+          aspect-ratio: 16 / 10;
+          border-radius: 24px;
+          overflow: hidden;
+          box-shadow: 0 22px 50px -20px rgba(34, 42, 22, 0.35);
+          background: #efe9dc;
+        }
+        .footer-contact-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px 24px;
+          padding: 4px 0 20px;
+        }
+        .footer-contact-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          color: #d9c48f;
+          font-size: 0.86rem;
+          font-weight: 500;
+          text-decoration: none;
+        }
+        .footer-contact-link:hover,
+        .footer-legal-link:hover {
+          color: #ffffff;
+        }
+        .footer-legal-link {
+          color: #e6ecdc;
+          text-decoration: none;
+        }
+        .how-visit-note {
+          display: grid;
+          grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+          gap: 56px;
+          align-items: center;
+          max-width: 1080px;
+          margin: 56px auto 0;
+          position: relative;
+          z-index: 2;
+          text-align: left;
+        }
+        .how-visit-visual {
+          position: relative;
+          padding: 30px 0;
+          display: flex;
+          justify-content: flex-end;
+        }
+        .how-visit-green {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          right: 28%;
+          left: -100vw; /* runs to the screen edge; the section clips it */
+          border-radius: 0 28px 28px 0;
+          background: linear-gradient(200deg, #24432c 0%, #1b3622 100%);
+        }
+        .how-visit-frame {
+          position: relative;
+          margin: 0;
+          width: 92%;
+          aspect-ratio: 16 / 10;
+          border-radius: 22px;
+          overflow: hidden;
+          border: 4px solid #fbf8f1;
+          outline: 1.5px solid #d6bd85;
+          box-shadow: 0 24px 50px -22px rgba(20, 34, 18, 0.55);
+          background: #efe9dc;
+        }
+        .how-visit-frame img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: 60% 40%;
+          display: block;
+        }
+        .how-visit-heading {
+          font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+          font-size: clamp(1.9rem, 3.2vw, 2.9rem);
+          font-weight: 500;
+          line-height: 1.12;
+          color: #1d3a24;
+          margin: 0 0 16px;
+        }
+        .how-visit-caption {
+          font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
+          font-size: 1.22rem;
+          line-height: 1.55;
+          color: #5c564c;
+          margin: 0;
+          max-width: 420px;
+        }
+        @media (max-width: 860px) {
+          .how-visit-note {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 24px;
+            margin-top: 40px;
+          }
+          .how-visit-visual {
+            padding: 22px 0;
+          }
+          .how-visit-green {
+            right: 22%;
+            border-radius: 0 22px 22px 0;
+          }
+          .how-visit-frame {
+            width: 94%;
+            border-radius: 18px;
+            border-width: 3px;
+          }
+          .how-visit-caption {
+            font-size: 1.1rem;
+          }
+        }
+        @media (max-width: 1024px) {
+          .hero-photo-col {
+            display: flex !important;
+            justify-content: center !important;
+            margin-top: 28px;
+          }
+          .hero-photo-frame {
+            width: min(520px, 100%);
+            border-width: 4px;
+            border-radius: 22px;
+          }
+          .tagline-photo-frame {
+            margin-top: 8px;
+          }
         }
       `}</style>
     </div>

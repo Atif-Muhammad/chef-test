@@ -80,9 +80,8 @@ export function isRecipeLibraryWorkbook(workbook) {
 }
 
 // Sheet "Category" is the course ("Main", "Side / Dip", "Breakfast / Dessert"). Sauces, dips, dressings
-// and toppings get their own catalogue category but are served as sides.
+// and toppings are filed under Side: the client wants only Main, Side, Soup, Dessert and Kids.
 const EXTRAS = /sauce|condiment|dressing|dip|topping/;
-const EXTRAS_CATEGORY = 'Sauces & Extras';
 
 function parseCourse(category) {
   const parts = category.toLowerCase().split('/').map((s) => s.trim());
@@ -91,7 +90,7 @@ function parseCourse(category) {
   if (!course) return { type: '', categoryName: '' };
   return {
     type: course,
-    categoryName: isExtra ? EXTRAS_CATEGORY : course.charAt(0).toUpperCase() + course.slice(1),
+    categoryName: course.charAt(0).toUpperCase() + course.slice(1),
   };
 }
 
@@ -203,7 +202,7 @@ export function parseRecipeLibrary(workbook) {
       cuisineTags: splitList(col(row, 'cuisine')),
       dietaryTags: dietary.tags,
       allergens: parseAllergens(allergenText),
-      spiceLevel: ['none', 'mild', 'medium', 'spicy'].includes(col(row, 'spice').toLowerCase())
+      spiceLevel: ['none', 'mild', 'spicy'].includes(col(row, 'spice').toLowerCase())
         ? col(row, 'spice').toLowerCase()
         : 'none',
       baseServings: 2,

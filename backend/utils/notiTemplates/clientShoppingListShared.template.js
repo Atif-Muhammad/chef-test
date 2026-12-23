@@ -1,5 +1,5 @@
 module.exports = ({ client, visit }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -10,10 +10,10 @@ module.exports = ({ client, visit }) => {
     recipient: client?._id || visit.userId,
     recipientRole: 'client',
     type: 'shopping_list_shared',
-    title: 'Ingredients Shopping List Approved',
+    title: 'Shopping List Ready',
     previewDate: visitDateFormatted,
     previewTime: '',
-    message: `Chef Missy has finalized and approved the ingredients shopping list for your upcoming box on ${visitDateFormatted}.`,
+    message: `Your shopping list for ${visitDateFormatted} is ready.`,
     link: `/visits/${visit._id}`,
     data: {
       visitId: visit._id,

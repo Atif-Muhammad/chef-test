@@ -83,7 +83,7 @@ export default function DishCatalogue() {
   }, []);
   const [selectedCuisines, setSelectedCuisines] = useState([]);
   const [selectedDietary, setSelectedDietary] = useState([]);
-  const [selectedSpice, setSelectedSpice] = useState('all'); // 'all' | 'none' | 'mild' | 'medium'
+  const [selectedSpice, setSelectedSpice] = useState('all'); // 'all' | 'none' | 'mild' | 'spicy'
   const [suitableAges1to5, setSuitableAges1to5] = useState(false);
   const [excludedAllergens, setExcludedAllergens] = useState([]);
 
@@ -96,7 +96,7 @@ export default function DishCatalogue() {
   }, [searchParam]);
 
   const queryClient = useQueryClient();
-  const dishesQuery = useQuery({ queryKey: ['/dishes', { search: search.trim() }] });
+  const dishesQuery = useQuery({ queryKey: ['/dishes', { search: search.trim(), limit: 500 }] });
   const categoriesQuery = useQuery({ queryKey: ['/dishes/categories/all'] });
   const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
   const dishes = dishesQuery.data?.dishes || [];
@@ -237,18 +237,18 @@ export default function DishCatalogue() {
           dishDietary.map((dd) => dd.toLowerCase()).includes(dt.toLowerCase())
         );
 
-      // 5. Spice Level (none, mild, medium)
+      // 5. Spice Level (none, mild, spicy)
       const dishSpice = (d.spiceLevel || 'none').toLowerCase();
       let matchSpice = true;
       if (selectedSpice === 'none') {
         matchSpice = dishSpice === 'none';
       } else if (selectedSpice === 'mild') {
         matchSpice = dishSpice === 'mild';
-      } else if (selectedSpice === 'medium') {
-        matchSpice = dishSpice === 'medium' || dishSpice === 'spicy';
+      } else if (selectedSpice === 'spicy') {
+        matchSpice = dishSpice === 'spicy';
       }
 
-      // 6. Kids Meals age 1-5 filter
+      // 6. Child-friendly filter
       let matchKidsAge = true;
       if (suitableAges1to5) {
         const textBlob = `${d.name} ${d.description || ''} ${Array.isArray(d.tags) ? d.tags.join(' ') : ''} ${dishDietary.join(' ')}`.toLowerCase();
@@ -298,7 +298,10 @@ export default function DishCatalogue() {
             Explore Our Menu
           </h1>
           <p className="user-page-subtitle">
-            Seasonal meals prepared fresh in your home by Chef Missy. Standard 2-serving portions.
+            Discover a variety of dishes to suit your family’s tastes and preferences.
+            <span style={{ display: 'block', marginTop: '4px', fontSize: '0.92em', opacity: 0.85 }}>
+              Choose up to 7 dishes per menu, including up to 2 marked “Extra Prep Time”.
+            </span>
           </p>
         </div>
       </div>
@@ -366,7 +369,7 @@ export default function DishCatalogue() {
               gap: '6px',
             }}
           >
-            <span>{suitableAges1to5 ? '✓ Suitable for ages 1–5' : '+ Suitable for ages 1–5'}</span>
+            <span>{suitableAges1to5 ? '✓ Child-friendly' : '+ Child-friendly'}</span>
           </button>
         )}
       </div>
@@ -682,7 +685,7 @@ export default function DishCatalogue() {
             </button>
           )}
 
-          {/* Ages 1-5 chip */}
+          {/* Child-friendly chip */}
           {suitableAges1to5 && (
             <button
               type="button"
@@ -702,7 +705,7 @@ export default function DishCatalogue() {
                 boxShadow: 'none',
               }}
             >
-              <span>Ages 1–5</span>
+              <span>Child-friendly</span>
               <X size={10} />
             </button>
           )}
@@ -845,11 +848,11 @@ export default function DishCatalogue() {
                   }}
                 >
                   <img
-                    src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                    src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                     alt={dish.name}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     onError={(e) => {
-                      e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                      e.target.src = '/assets/dish-placeholder.svg';
                     }}
                   />
 
@@ -907,7 +910,7 @@ export default function DishCatalogue() {
                         boxShadow: 'none',
                       }}
                     >
-                      Time-Intensive (Max 2)
+                      Extra Prep Time
                     </span>
                   )}
                 </div>
@@ -945,18 +948,6 @@ export default function DishCatalogue() {
                         : 'Main'}
                     </span>
 
-                    <span
-                      style={{
-                        fontSize: '0.68rem',
-                        padding: '2px 7px',
-                        borderRadius: '3px',
-                        backgroundColor: '#f1f6ec',
-                        color: '#2e3b12',
-                        fontWeight: 700,
-                      }}
-                    >
-                      Base Servings: 2
-                    </span>
 
                     {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
                       <span
@@ -973,7 +964,7 @@ export default function DishCatalogue() {
                           gap: '3px',
                         }}
                       >
-                        Suitable for ages 1–5
+                        Child-friendly
                       </span>
                     )}
 
@@ -1051,7 +1042,7 @@ export default function DishCatalogue() {
                     }}
                     title={dish.description}
                   >
-                    {dish.description || 'Seasonal dish prepared fresh.'}
+                    {dish.description || 'Freshly prepared by Chef Missy.'}
                   </p>
 
                   {/* Action Footer */}
@@ -1074,7 +1065,7 @@ export default function DishCatalogue() {
                         textDecoration: 'none',
                       }}
                     >
-                      View Details &rarr;
+                      View Details
                     </Link>
 
                     <button
@@ -1093,7 +1084,7 @@ export default function DishCatalogue() {
                         boxShadow: 'none',
                       }}
                     >
-                      {inCart ? '✓ Selected' : '+ Select'}
+                      {inCart ? '✓ Added' : '+ Add to Menu'}
                     </button>
                   </div>
                 </div>

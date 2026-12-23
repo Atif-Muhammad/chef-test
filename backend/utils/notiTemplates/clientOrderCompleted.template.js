@@ -1,5 +1,5 @@
 module.exports = ({ client, visit }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -10,10 +10,10 @@ module.exports = ({ client, visit }) => {
     recipient: client?._id || visit.userId,
     recipientRole: 'client',
     type: 'order_completed',
-    title: 'Box Order Completed',
+    title: 'Menu Completed',
     previewDate: visitDateFormatted,
     previewTime: '',
-    message: `Your meal box order for ${visitDateFormatted} has been completed. Thank you for dining with Chef Missy!`,
+    message: `Your menu for ${visitDateFormatted} is complete. Thank you for choosing Chef Missy!`,
     link: `/history?visitId=${visit._id}`,
     data: {
       visitId: visit._id,

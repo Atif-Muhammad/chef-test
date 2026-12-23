@@ -285,7 +285,7 @@ export default function ManageCategories() {
               <p style={{ margin: '2px 0 0', fontSize: '0.72rem', color: 'var(--color-text-muted, #716c62)' }}>
                 {editingId
                   ? 'Update category display name and sorting order.'
-                  : 'Create a new course or category grouping for client seasonal menu selections.'}
+                  : 'Create a new category for client menu selections.'}
               </p>
             </div>
             {editingId && (

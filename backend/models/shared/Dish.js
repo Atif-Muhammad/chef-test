@@ -84,6 +84,8 @@ const DishSchema = new mongoose.Schema(
     },
     spiceLevel: {
       type: String,
+      // Client scale is None / Mild / Spicy. 'medium' is only kept so existing Medium dishes still load
+      // and save until Chef Missy reclassifies them; no form, filter or upload offers it any more.
       enum: ['none', 'mild', 'medium', 'spicy'],
       default: 'none',
     },

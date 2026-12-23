@@ -123,13 +123,13 @@ export default function Home() {
         bg: '#f5f3ff',
         color: '#6d28d9',
         border: '#ddd6fe',
-        label: 'Ingredients Ready',
+        label: 'Prepared',
       },
       pending: {
         bg: '#fffbeb',
         color: '#b45309',
         border: '#fde68a',
-        label: 'Pending Chef Review',
+        label: 'Pending Approval',
       },
       completed: {
         bg: '#eff6ff',
@@ -235,7 +235,7 @@ export default function Home() {
               </div>
               <h4 style={{ fontSize: '0.86rem', color: '#1a1814', marginBottom: '4px', fontWeight: 600 }}>Plan Your Menu</h4>
               <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', lineHeight: 1.4, margin: 0 }}>
-                Explore chef-crafted seasonal specialties, salads, and kid-friendly favourites tailored to your tastes.
+                Explore a variety of dishes and choose up to seven favourites that everyone in your family will enjoy.
               </p>
             </div>
 
@@ -257,9 +257,9 @@ export default function Home() {
               >
                 2
               </div>
-              <h4 style={{ fontSize: '0.86rem', color: '#1a1814', marginBottom: '4px', fontWeight: 600 }}>Reserve Your Date</h4>
+              <h4 style={{ fontSize: '0.86rem', color: '#1a1814', marginBottom: '4px', fontWeight: 600 }}>Select Your Date</h4>
               <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', lineHeight: 1.4, margin: 0 }}>
-                Pick your preferred preparation date, portions, and note family allergies. Deadlines lock 48h prior.
+                Select the date and time agreed with Chef Missy, choose the number of servings and add any special requests.
               </p>
             </div>
 
@@ -283,10 +283,13 @@ export default function Home() {
               </div>
               <h4 style={{ fontSize: '0.86rem', color: '#1a1814', marginBottom: '4px', fontWeight: 600 }}>Prepared Fresh by Chef Missy</h4>
               <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', lineHeight: 1.4, margin: 0 }}>
-                Chef Missy sources fresh ingredients and prepares your selected meals from scratch, thoughtfully portioned and packaged for your family.
+                Chef Missy adapts each dish to your family’s tastes and packs your meals for easy reheating or serving.
               </p>
             </div>
           </div>
+          <p style={{ margin: '10px 2px 0', fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
+            Your shopping list will be available here once Chef Missy approves your menu.
+          </p>
         </div>
       )}
 
@@ -334,7 +337,7 @@ export default function Home() {
             lineHeight: 1.5,
           }}
         >
-          Plan your menu. Chef Missy sources fresh ingredients and prepares wholesome meals tailored to your family.
+          Let’s plan delicious everyday meals, made with care and tailored to your family’s tastes.
         </p>
 
         <div className="user-home-hero-actions">
@@ -356,7 +359,7 @@ export default function Home() {
                 transition: 'all 0.15s ease',
               }}
             >
-              <span>Explore Seasonal Menu</span>
+              <span>Browse Menu</span>
               <span>&rarr;</span>
             </button>
           </Link>
@@ -375,14 +378,22 @@ export default function Home() {
                     Your Upcoming Menu
                   </h3>
                   <span className="user-upcoming-subtext">
-                    Chef Missy will prepare this menu for your family.
+                    {!upcomingVisit
+                      ? 'Chef Missy will prepare your next menu for your family.'
+                      : upcomingVisit.status === 'pending'
+                      ? 'Chef Missy is reviewing your menu.'
+                      : upcomingVisit.shoppingListShared
+                      ? 'Your menu has been confirmed. Your shopping list is ready!'
+                      : upcomingVisit.status === 'confirmed'
+                      ? 'Your menu has been confirmed.'
+                      : 'Chef Missy will prepare this menu for your family.'}
                   </span>
                 </div>
               </div>
 
               {upcomingVisit && (
                 <Link to={`/visits/${upcomingVisit._id}`} className="user-upcoming-top-link">
-                  View Details &rarr;
+                  View Menu &rarr;
                 </Link>
               )}
             </div>
@@ -506,7 +517,7 @@ export default function Home() {
                       Selected Menu ({upcomingVisit.dishes?.length || 0} {upcomingVisit.dishes?.length === 1 ? 'Dish' : 'Dishes'})
                     </span>
                     <Link to="/catalogue" className="user-upcoming-menu-link">
-                      Browse Catalog &rarr;
+                      Browse Menu &rarr;
                     </Link>
                   </div>
 
@@ -515,7 +526,7 @@ export default function Home() {
                       {upcomingVisit.dishes.map((item, idx) => {
                         const dish = item.dishId && typeof item.dishId === 'object' ? item.dishId : null;
                         const dishName = dish?.name || `Dish #${idx + 1}`;
-                        const dishImg = dish?.photoUrl || '/assets/dishes/lemon-herb-salmon.png';
+                        const dishImg = dish?.photoUrl || '/assets/dish-placeholder.svg';
                         const dishCourse = dish?.type || item.course || 'Main Course';
 
                         return (
@@ -524,7 +535,7 @@ export default function Home() {
                               src={dishImg}
                               alt={dishName}
                               onError={(e) => {
-                                e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                                e.target.src = '/assets/dish-placeholder.svg';
                               }}
                             />
                             <div style={{ minWidth: 0, flex: 1 }}>
@@ -654,16 +665,24 @@ export default function Home() {
                 <div className="user-upcoming-actions">
                   <Link to={`/visits/${upcomingVisit._id}`}>
                     <button type="button" className="user-upcoming-btn-primary">
-                      <span>View Menu Details</span>
+                      <span>View Menu</span>
                       <span>&rarr;</span>
                     </button>
                   </Link>
 
-                  <Link to="/catalogue">
-                    <button type="button" className="user-upcoming-btn-secondary">
-                      Modify Selection
-                    </button>
-                  </Link>
+                  {upcomingVisit.shoppingListShared ? (
+                    <Link to={`/visits/${upcomingVisit._id}#shopping-list`}>
+                      <button type="button" className="user-upcoming-btn-secondary">
+                        View Shopping List
+                      </button>
+                    </Link>
+                  ) : (
+                    <Link to="/cart">
+                      <button type="button" className="user-upcoming-btn-secondary">
+                        Edit Menu
+                      </button>
+                    </Link>
+                  )}
                 </div>
               </div>
             ) : (
@@ -680,12 +699,12 @@ export default function Home() {
                   <ChefHatIcon size={32} color="#8c857b" />
                 </div>
                 <h4 style={{ fontSize: '0.96rem', color: '#1a1814', margin: '0 0 6px', fontWeight: 600 }}>
-                  No Upcoming Menu Planned
+                  No upcoming menu yet.
                 </h4>
                 <p style={{ fontSize: '0.80rem', color: 'var(--color-text-muted)', margin: '0 0 16px', maxWidth: '380px', marginInline: 'auto', lineHeight: 1.45 }}>
-                  Chef Missy is ready to prepare your next meals. Select your preferred dishes and choose your preparation date.
+                  Select your agreed date and choose your favourite dishes.
                 </p>
-                <Link to="/catalogue">
+                <Link to="/cart">
                   <button
                     style={{
                       padding: '9px 22px',

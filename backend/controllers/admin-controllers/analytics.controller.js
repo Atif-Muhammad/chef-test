@@ -35,6 +35,7 @@ exports.getStats = async (req, res, next) => {
 
     const [
       dishesCount,
+      activeDishesCount,
       categoriesCount,
       ingredientsCount,
       allergensCount,
@@ -46,6 +47,7 @@ exports.getStats = async (req, res, next) => {
       distinctDietaryTags,
     ] = await Promise.all([
       Dish.countDocuments(),
+      Dish.countDocuments({ isPublished: true }),
       Category.countDocuments(),
       Ingredient.countDocuments(),
       Allergen.countDocuments(),
@@ -60,6 +62,7 @@ exports.getStats = async (req, res, next) => {
     return res.json({
       stats: {
         dishesCount,
+        activeDishesCount,
         categoriesCount,
         ingredientsCount,
         allergensCount,
@@ -126,9 +129,9 @@ exports.getPopularDishes = async (req, res, next) => {
         const found = populatedDishes.find((d) => d._id.toString() === f._id.toString());
         return {
           id: f._id,
-          name: found?.name || 'Seasonal Dish',
+          name: found?.name || 'Dish',
           favCount: f.favCount,
-          img: found?.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+          img: found?.photoUrl || '/assets/dish-placeholder.svg',
         };
       });
     } else {
@@ -137,7 +140,7 @@ exports.getPopularDishes = async (req, res, next) => {
         id: d._id,
         name: d.name,
         favCount: 0,
-        img: d.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+        img: d.photoUrl || '/assets/dish-placeholder.svg',
       }));
     }
 
@@ -203,6 +206,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
 
     const [
       dishesCount,
+      activeDishesCount,
       categoriesCount,
       ingredientsCount,
       allergensCount,
@@ -217,6 +221,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       distinctDietaryTags,
     ] = await Promise.all([
       Dish.countDocuments(),
+      Dish.countDocuments({ isPublished: true }),
       Category.countDocuments(),
       Ingredient.countDocuments(),
       Allergen.countDocuments(),
@@ -247,9 +252,9 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         const found = populatedDishes.find((d) => d._id.toString() === f._id.toString());
         return {
           id: f._id,
-          name: found?.name || 'Seasonal Dish',
+          name: found?.name || 'Dish',
           favCount: f.favCount,
-          img: found?.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+          img: found?.photoUrl || '/assets/dish-placeholder.svg',
         };
       });
     } else {
@@ -258,7 +263,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         id: d._id,
         name: d.name,
         favCount: 0,
-        img: d.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+        img: d.photoUrl || '/assets/dish-placeholder.svg',
       }));
     }
 
@@ -305,6 +310,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
     return res.json({
       stats: {
         dishesCount,
+        activeDishesCount,
         categoriesCount,
         ingredientsCount,
         allergensCount,

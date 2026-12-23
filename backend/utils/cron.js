@@ -37,11 +37,11 @@ async function runVisitReminders() {
 function setupReminderCron() {
   // Run every day at 08:00 AM
   cron.schedule('0 8 * * *', async () => {
-    console.log('[CRON] Running daily 48h visit reminder check...');
+    console.log('[CRON] Running daily 48h menu reminder check...');
     try {
       await runVisitReminders();
     } catch (err) {
-      console.error('[CRON ERROR] Visit reminder job encountered an error:', err);
+      console.error('[CRON ERROR] Menu reminder job encountered an error:', err);
     }
   });
 

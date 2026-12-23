@@ -83,6 +83,7 @@ export default function App() {
         <Route path="/user/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+        <Route path="/service-terms" element={<TermsAndConditions />} />
         <Route path="/terms-and-conditions" element={<TermsAndConditions />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route path="/user" element={<Navigate to="/home" replace />} />

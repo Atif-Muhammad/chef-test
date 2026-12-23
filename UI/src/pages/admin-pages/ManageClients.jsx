@@ -39,7 +39,6 @@ export default function ManageClients() {
     return (
       (c.name || '').toLowerCase().includes(q) ||
       (c.email || '').toLowerCase().includes(q) ||
-      (c.phone || '').toLowerCase().includes(q) ||
       (c.location || '').toLowerCase().includes(q)
     );
   });
@@ -129,7 +128,7 @@ export default function ManageClients() {
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1e1b16' }}>
-                {row.visitCount || 0} visits
+                {row.visitCount || 0} bookings
               </span>
               {favsCount > 0 && (
                 <button
@@ -231,7 +230,7 @@ export default function ManageClients() {
           <SearchIcon size={13} color="#9ca3af" />
           <input
             type="text"
-            placeholder="Search by client name, email, phone..."
+            placeholder="Search by client name or email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -401,7 +400,7 @@ export default function ManageClients() {
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                         <img
-                          src={dishObj.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                          src={dishObj.photoUrl || '/assets/dish-placeholder.svg'}
                           alt={dishObj.name}
                           style={{
                             width: '42px',
@@ -412,7 +411,7 @@ export default function ManageClients() {
                             flexShrink: 0,
                           }}
                           onError={(e) => {
-                            e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                            e.target.src = '/assets/dish-placeholder.svg';
                           }}
                         />
                         <div style={{ minWidth: 0 }}>

@@ -73,6 +73,16 @@ const UserSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    // Chef Missy's private note about this family (equipment, parking, how the children like vegetables...).
+    // select:false keeps it out of every query unless asked for explicitly (admin only), so it never
+    // reaches client screens, emails or shared links.
+    chefPrivateNotes: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 5000,
+      select: false,
+    },
     favouriteDishes: [
       {
         type: mongoose.Schema.Types.ObjectId,

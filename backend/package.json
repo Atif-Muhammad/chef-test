@@ -9,6 +9,8 @@
     "seed": "node scripts/seedDishes.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "seed:allergens": "node scripts/seedAllergens.js",
+    "fix:categories": "node scripts/syncCategoriesToCourses.js",
+    "fix:masters": "node scripts/syncMasterData.js",
     "check:rbac": "node scripts/checkRbac.js",
     "check:security": "node scripts/checkSecurity.js"
   },

@@ -1,20 +1,20 @@
 module.exports = ({ client, visit }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
-  const previewTime = (visit.arrivalWindow || 'Window confirmed').trim();
+  const previewTime = (visit.arrivalWindow || 'Time slot confirmed').trim();
 
   return {
     recipient: client?._id || visit.userId,
     recipientRole: 'client',
     type: 'order_confirmed',
-    title: 'Meal Box Order Confirmed',
+    title: 'Menu Confirmed',
     previewDate: visitDateFormatted,
     previewTime,
-    message: `Chef Missy has reviewed your menu selections and confirmed your box order for ${visitDateFormatted} (${previewTime}). Click to view your full box details.`,
+    message: `Your menu for ${visitDateFormatted} (${previewTime}) has been confirmed. Tap to view your menu.`,
     link: `/history?visitId=${visit._id}`,
     data: {
       visitId: visit._id,

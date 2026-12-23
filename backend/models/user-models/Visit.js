@@ -9,7 +9,8 @@ const VisitDishSchema = new mongoose.Schema(
     },
     course: {
       type: String,
-      enum: ['main', 'dessert', 'kids'],
+      // Must cover every Dish.type, otherwise saving a visit with that dish fails validation
+      enum: ['main', 'side', 'soup', 'dessert', 'kids', 'starter'],
       default: 'main',
     },
     customNotes: {

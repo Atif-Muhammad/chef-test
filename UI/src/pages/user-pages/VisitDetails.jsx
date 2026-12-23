@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../config/shared/api';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -45,6 +45,12 @@ export default function VisitDetails() {
   const visit = visitQuery.data?.visit || null;
   const loading = visitQuery.isLoading;
 
+  // "View Shopping List" links here with #shopping-list: scroll to it once the menu has loaded
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash && visit) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash, visit]);
+
   const useMenuAgain = () => {
     if (!visit || !visit.dishes) return;
 
@@ -61,7 +67,7 @@ export default function VisitDetails() {
         _id: dishObj._id || item.dishId,
         name: dishObj.name || 'Selected Dish',
         course: item.course || dishObj.course || 'Main Course',
-        photoUrl: dishObj.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+        photoUrl: dishObj.photoUrl || '/assets/dish-placeholder.svg',
         dietary: dishObj.dietary,
       });
     });
@@ -71,7 +77,7 @@ export default function VisitDetails() {
   const getStatusBadge = (status) => {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
-      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready for Pickup / Dispatch' },
+      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Prepared' },
       pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
@@ -96,7 +102,7 @@ export default function VisitDetails() {
     );
   };
 
-  if (loading) return <Loader message="Loading visit details..." />;
+  if (loading) return <Loader message="Loading menu details..." />;
 
   if (!visit) {
     return (
@@ -404,7 +410,7 @@ export default function VisitDetails() {
           </div>
           <div>
             <span style={{ fontSize: '0.70rem', color: 'var(--color-text-muted, #716c62)', display: 'block', fontWeight: 500 }}>
-              Family Portions
+              Servings
             </span>
             <strong style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
               {visit.guests || 2} Portions
@@ -500,11 +506,11 @@ export default function VisitDetails() {
                     }}
                   >
                     <img
-                      src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                      src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                       alt={dish.name || 'Dish'}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={(e) => {
-                        e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                        e.target.src = '/assets/dish-placeholder.svg';
                       }}
                     />
                   </div>
@@ -588,6 +594,46 @@ export default function VisitDetails() {
               );
             })}
           </div>
+
+          {/* Shopping list: only sent by the API once Chef Missy has approved and shared it.
+              Combined purchase quantities only, never per-recipe amounts. */}
+          {Array.isArray(visit.shoppingList) && visit.shoppingList.length > 0 && (
+            <div id="shopping-list" style={{ marginTop: '18px', scrollMarginTop: '80px' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#1a1814', margin: '0 0 4px', fontFamily: 'var(--font-heading)' }}>
+                Shopping List
+              </h3>
+              <p style={{ margin: '0 0 10px', fontSize: '0.76rem', color: '#716c62' }}>
+                Please buy these ingredients before your menu date, or ask Chef Missy to shop for an extra AED 50.
+              </p>
+              <div style={{ border: '1px solid #ece7de', borderRadius: '10px', overflow: 'hidden', backgroundColor: '#ffffff' }}>
+                {visit.shoppingList.map((item, i) => (
+                  <div
+                    key={`${item.name}-${i}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'baseline',
+                      gap: '12px',
+                      padding: '9px 14px',
+                      borderTop: i === 0 ? 'none' : '1px solid #f2ede4',
+                      fontSize: '0.84rem',
+                    }}
+                  >
+                    <span style={{ color: '#1a1814', minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {item.name}
+                      {item.substitution && (
+                        <span style={{ display: 'block', fontSize: '0.72rem', color: '#716c62' }}>Or: {item.substitution}</span>
+                      )}
+                      {item.notes && <span style={{ display: 'block', fontSize: '0.72rem', color: '#716c62' }}>{item.notes}</span>}
+                    </span>
+                    <span style={{ color: '#2e3b12', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {item.quantity ? `${item.quantity} ${item.unit || ''}`.trim() : item.unit || ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Column: Order Summary, Notes, Actions */}
@@ -771,7 +817,7 @@ export default function VisitDetails() {
               onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
             >
               <RotateCcw size={14} />
-              <span>Re-pack This Box</span>
+              <span>Use This Menu Again</span>
             </button>
 
             <Link to="/cart" style={{ textDecoration: 'none' }}>
@@ -798,7 +844,7 @@ export default function VisitDetails() {
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
               >
                 <Package size={14} color="var(--color-primary, #2e3b12)" />
-                <span>Pack a New Box</span>
+                <span>Plan a New Menu</span>
               </button>
             </Link>
           </div>

@@ -81,7 +81,6 @@ exports.getAllVisits = async (req, res, next) => {
           $or: [
             { name: regex },
             { email: regex },
-            { phone: regex },
             { location: regex },
           ],
         }).select('_id'),
@@ -144,7 +143,7 @@ exports.scheduleVisitForClient = async (req, res, next) => {
     } = req.body;
 
     if (!clientId || !visitDate) {
-      return res.status(400).json({ message: 'Client and visit date are required.' });
+      return res.status(400).json({ message: 'Client and date are required.' });
     }
 
     const client = await User.findById(clientId);
@@ -161,7 +160,7 @@ exports.scheduleVisitForClient = async (req, res, next) => {
     let shoppingListSnapshot = [];
     if (Array.isArray(dishes) && dishes.length > 0) {
       if (dishes.length > 7) {
-        return res.status(400).json({ message: 'Maximum 7 dishes allowed per visit.' });
+        return res.status(400).json({ message: 'Maximum 7 dishes allowed per menu.' });
       }
 
       const dishIds = dishes.map((d) => (typeof d === 'object' ? d.dishId || d._id : d));
@@ -175,7 +174,7 @@ exports.scheduleVisitForClient = async (req, res, next) => {
         if (d && d.isTimeIntensive) timeIntensiveCount++;
       }
       if (timeIntensiveCount > 2) {
-        return res.status(400).json({ message: 'Maximum 2 time-intensive dishes allowed per visit.' });
+        return res.status(400).json({ message: 'Maximum 2 time-intensive dishes allowed per menu.' });
       }
 
       visitDishes = dishIds.map((id) => {
@@ -260,7 +259,7 @@ exports.adjustVisitRecipes = async (req, res, next) => {
     const { dishes, notes, specialRequests } = req.body;
     const visit = await Visit.findById(id);
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     if (Array.isArray(dishes)) {
@@ -298,7 +297,7 @@ exports.shareShoppingListWithClient = async (req, res, next) => {
     const { id } = req.params;
     const visit = await Visit.findById(id).populate('userId', 'name email phone location');
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     visit.shoppingListShared = true;
@@ -317,7 +316,7 @@ exports.shareShoppingListWithClient = async (req, res, next) => {
     }
 
     return res.json({
-      message: 'Shopping list successfully shared with client. Email confirmation sent.',
+      message: 'Shopping list shared with the client.',
       visit,
     });
   } catch (err) {
@@ -337,7 +336,7 @@ exports.updateVisitStatus = async (req, res, next) => {
 
     const visit = await Visit.findById(id).populate('userId', 'name email phone location');
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     if (status === 'cancelled' && (visit.status === 'confirmed' || visit.status === 'ready')) {
@@ -361,7 +360,7 @@ exports.updateVisitStatus = async (req, res, next) => {
     // Send automated email notification via Nodemailer asynchronously (for confirmation, ready & cancellation)
     if (visit.userId && visit.userId.email && (status === 'confirmed' || status === 'ready' || status === 'cancelled')) {
       await sendVisitStatusUpdateEmail(visit.userId, visit, status).catch((err) =>
-        console.error('[EMAIL ERROR] Failed to send visit status email:', err.message)
+        console.error('[EMAIL ERROR] Failed to send booking status email:', err.message)
       );
     }
 
@@ -397,7 +396,7 @@ exports.updateVisitStatus = async (req, res, next) => {
     visitObj.allergyFlags = checkAllergyConflicts(dishes, userAllergies);
 
     return res.json({
-      message: `Visit marked as ${visit.status}. Client notified.`,
+      message: `Booking marked as ${visit.status}. Client notified.`,
       visit: visitObj,
     });
   } catch (err) {
@@ -408,7 +407,7 @@ exports.updateVisitStatus = async (req, res, next) => {
 exports.getClientAllergyProfiles = async (req, res, next) => {
   try {
     const clients = await User.find()
-      .select('name email phone location photoUrl dob gender dietaryPreferences allergies dislikedIngredients adultsCount childrenCount childrenAges specialRequests status favouriteDishes createdAt')
+      .select('name email location photoUrl dietaryPreferences allergies dislikedIngredients adultsCount childrenCount childrenAges specialRequests status favouriteDishes createdAt +chefPrivateNotes')
       .populate({
         path: 'favouriteDishes',
         select: 'name photoUrl allergens isTimeIntensive type spiceLevel categoryId tags',
@@ -536,13 +535,29 @@ exports.getClientVisits = async (req, res, next) => {
   }
 };
 
+// Private Chef Notes: one admin-only note per family
+exports.updateClientPrivateNotes = async (req, res, next) => {
+  try {
+    const notes = typeof req.body?.chefPrivateNotes === 'string' ? req.body.chefPrivateNotes.slice(0, 5000) : '';
+    const client = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { chefPrivateNotes: notes.trim() } },
+      { new: true, runValidators: true }
+    ).select('+chefPrivateNotes');
+    if (!client) return res.status(404).json({ message: 'Client not found.' });
+    return res.json({ message: 'Private notes saved.', chefPrivateNotes: client.chefPrivateNotes });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.getClientDetail = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { startDate, endDate } = req.query;
     const client = await User.findById(id)
       .select(
-        'name email phone location photoUrl dob gender dietaryPreferences allergies dislikedIngredients adultsCount childrenCount childrenAges specialRequests status favouriteDishes createdAt'
+        'name email location photoUrl dietaryPreferences allergies dislikedIngredients adultsCount childrenCount childrenAges specialRequests status favouriteDishes createdAt +chefPrivateNotes'
       )
       .populate({
         path: 'favouriteDishes',

@@ -6,7 +6,7 @@ import CulinaryWatermarks from '../shared/CulinaryWatermarks';
 import { useQuery } from '@tanstack/react-query';
 
 export default function UserLayout() {
-  const { user, cart } = useAuth();
+  const { user, cart, cartNotice } = useAuth();
   const { data: notificationData } = useQuery({ queryKey: ['/notifications'], enabled: !!user, refetchInterval: 20000 });
   const unreadCount = notificationData?.unreadCount || 0;
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -212,7 +212,7 @@ export default function UserLayout() {
                   Chef Missy
                 </div>
                 <div style={{ fontSize: '0.62rem', color: '#8c7b68', letterSpacing: '0.5px', textTransform: 'uppercase', fontWeight: 600 }}>
-                  Client Dining
+                  Client Portal
                 </div>
               </div>
             )}
@@ -453,6 +453,30 @@ export default function UserLayout() {
         {/* View Outlet - Responsive padding for mobile and desktop */}
         <main style={{ padding: isMobile ? '6px 4px 14px' : '16px 20px', flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
           <Outlet />
+          {cartNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                position: 'fixed',
+                left: '50%',
+                bottom: 'calc(24px + env(safe-area-inset-bottom))',
+                transform: 'translateX(-50%)',
+                zIndex: 1000,
+                maxWidth: 'calc(100vw - 32px)',
+                padding: '11px 18px',
+                borderRadius: '10px',
+                backgroundColor: '#1f3a28',
+                color: '#ffffff',
+                fontSize: '0.82rem',
+                fontWeight: 500,
+                boxShadow: '0 12px 30px -10px rgba(0, 0, 0, 0.45)',
+                textAlign: 'center',
+              }}
+            >
+              {cartNotice}
+            </div>
+          )}
         </main>
       </div>
     </div>

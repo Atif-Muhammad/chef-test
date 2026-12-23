@@ -4,7 +4,7 @@ module.exports = ({ user, visit, missingItems = [] }) => {
   const dateInputValue = new Date(visit.visitDate).toISOString().split('T')[0];
   const directSelectionUrl = `${env.CLIENT_URL}/cart?date=${dateInputValue}&visitId=${visit._id}`;
 
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -14,26 +14,26 @@ module.exports = ({ user, visit, missingItems = [] }) => {
   const missingListText =
     missingItems.length > 0
       ? missingItems.map((item) => `  • ${item}`).join('\n')
-      : '  • Select your dining menu dishes (up to 7 courses)';
+      : '  • Choose your dishes (up to 7)';
 
-  const subject = `Private Chef Missy - Please Complete Your Box Selection for ${visitDateFormatted}`;
+  const subject = `Private Chef Missy - Please choose your dishes for ${visitDateFormatted}`;
   const message = `
 Hello ${user.name},
 
-Chef Missy has scheduled a meal box preparation for you for ${visitDateFormatted}.
+Chef Missy has reserved ${visitDateFormatted} for you.
 
---- Box Order Overview ---
+--- Your Booking ---
 Scheduled Date: ${visitDateFormatted}
-Timeslot / Window: ${visit.arrivalWindow || 'To be confirmed'}
-Portions: ${visit.guests || visit.adults || 2} Portions
+Time slot: ${visit.arrivalWindow || 'To be confirmed'}
+Servings: ${visit.guests || visit.adults || 2}
 
-To finalize your box, please complete the missing details:
+To complete your menu, please add the missing details:
 ${missingListText}
 
-Click your direct box link below to open your portal, review details, and pack your box:
+Open your menu using the link below:
 ${directSelectionUrl}
 
-We look forward to preparing your exquisite culinary selections!
+We look forward to preparing your meals.
 
 Warm regards,
 Private Chef Missy

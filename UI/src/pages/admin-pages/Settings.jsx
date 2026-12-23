@@ -87,7 +87,7 @@ export default function Settings() {
 
   const reminderColumns = [
     {
-      header: 'Client & Scheduled Visit',
+      header: 'Client & Booking',
       accessor: 'userId',
       render: (row) => (
         <div>
@@ -129,7 +129,7 @@ export default function Settings() {
         <button
           type="button"
           onClick={() => navigate(`/admin/selections?visit=${row._id}`)}
-          title="View Visit Details"
+          title="View Booking Details"
           style={{
             width: '26px',
             height: '26px',
@@ -250,7 +250,7 @@ export default function Settings() {
             </div>
           </div>
 
-          <h4 style={{ fontSize: '0.82rem', color: '#1a1814', marginBottom: '6px' }}>Dispatch Test Notification</h4>
+          <h4 style={{ fontSize: '0.82rem', color: '#1a1814', marginBottom: '6px' }}>Send Test Notification</h4>
           {emailMsg && (
             <div
               style={{
@@ -300,7 +300,7 @@ export default function Settings() {
         <Table
           columns={reminderColumns}
           data={data?.upcomingReminders || []}
-          emptyMessage="No upcoming visits scheduled in the next 7 days."
+          emptyMessage="No upcoming bookings in the next 7 days."
         />
       </Card>
     </div>

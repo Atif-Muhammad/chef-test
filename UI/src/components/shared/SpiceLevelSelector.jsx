@@ -41,13 +41,13 @@ export default function SpiceLevelSelector({
       ),
     },
     {
-      id: 'medium',
-      label: 'Medium',
-      hint: 'Moderate heat',
+      id: 'spicy',
+      label: 'Spicy',
+      hint: 'Noticeable heat',
       icon: (
         <img
           src="/assets/spice-spicy.png"
-          alt="Medium"
+          alt="Spicy"
           style={{ width: '22px', height: '22px', objectFit: 'contain', display: 'block' }}
         />
       ),
@@ -81,7 +81,7 @@ export default function SpiceLevelSelector({
         }}
       >
         {options.map((opt) => {
-          const isSelected = value === opt.id || (opt.id === 'medium' && value === 'spicy');
+          const isSelected = value === opt.id;
           return (
             <button
               key={opt.id}

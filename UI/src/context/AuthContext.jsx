@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../config/shared/api';
 
@@ -32,6 +32,19 @@ export function AuthProvider({ children }) {
     localStorage.setItem('pcm_cart', JSON.stringify(cart));
   }, [cart]);
 
+  // Latest cart for synchronous limit checks (several dishes can be added in one tick, e.g. "use menu again")
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
+  // Short message shown by the client layout when a selection limit blocks a dish
+  const [cartNotice, setCartNotice] = useState('');
+  const noticeTimer = useRef(null);
+  const showCartNotice = (message) => {
+    setCartNotice(message);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setCartNotice(''), 4000);
+  };
+
   const loginClientMutation = useMutation({
     mutationFn: (body) => api.post('/auth/login', body).then((res) => res.data.user),
     onSuccess: resetSession,
@@ -59,18 +72,29 @@ export function AuthProvider({ children }) {
 
   const logout = () => logoutMutation.mutateAsync();
 
+  // Selection limits per menu: 7 dishes, of which at most 2 marked "Extra Prep Time".
+  // Enforced here so every "+ Add to Menu" (catalogue, favourites, dish page, past menus) behaves the same.
+  const MAX_DISHES = 7;
+  const MAX_EXTRA_PREP = 2;
   const addToCart = (dish) => {
-    setCart((prev) => {
-      const exists = prev.dishes.some((d) => d._id === dish._id);
-      if (exists) return prev;
-      return {
-        ...prev,
-        dishes: [...prev.dishes, dish],
-      };
-    });
+    const current = cartRef.current;
+    if (current.dishes.some((d) => d._id === dish._id)) return true;
+    if (current.dishes.length >= MAX_DISHES) {
+      showCartNotice('You can choose up to 7 dishes per menu.');
+      return false;
+    }
+    if (dish.isTimeIntensive && current.dishes.filter((d) => d.isTimeIntensive).length >= MAX_EXTRA_PREP) {
+      showCartNotice('You can choose up to 2 dishes marked Extra Prep Time per visit.');
+      return false;
+    }
+    const next = { ...current, dishes: [...current.dishes, dish] };
+    cartRef.current = next;
+    setCart(next);
+    return true;
   };
 
   const removeFromCart = (dishId) => {
+    cartRef.current = { ...cartRef.current, dishes: cartRef.current.dishes.filter((d) => d._id !== dishId) };
     setCart((prev) => ({
       ...prev,
       dishes: prev.dishes.filter((d) => d._id !== dishId),
@@ -101,6 +125,7 @@ export function AuthProvider({ children }) {
         checkAuth,
         cart,
         addToCart,
+        cartNotice,
         removeFromCart,
         updateCartDetails,
         clearCart,

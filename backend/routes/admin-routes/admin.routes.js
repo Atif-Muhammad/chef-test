@@ -33,6 +33,7 @@ const loadDishForUpload = async (req, res, next) => {
 // Dish management
 router.get('/dishes', admin, dishAdminController.getAllDishesAdmin);
 router.post('/dishes/bulk-import', admin, dishAdminController.bulkImportDishes);
+router.patch('/dishes/bulk-status', admin, dishAdminController.bulkUpdateDishStatus);
 router.post('/dishes', admin, dishAdminController.createDish);
 router.get('/dishes/:id', admin, dishAdminController.getDishByIdAdmin);
 router.put('/dishes/:id', admin, dishAdminController.updateDish);
@@ -76,6 +77,7 @@ router.get('/clients/:id/profile', admin, clientController.getClientProfile);
 router.get('/clients/:id/favourites', admin, clientController.getClientFavourites);
 router.get('/clients/:id/visits', admin, clientController.getClientVisits);
 router.get('/clients/:id', admin, clientController.getClientDetail);
+router.put('/clients/:id/private-notes', admin, clientController.updateClientPrivateNotes);
 router.patch('/clients/:id/status', admin, clientController.updateClientStatus);
 
 // Standalone image upload helper

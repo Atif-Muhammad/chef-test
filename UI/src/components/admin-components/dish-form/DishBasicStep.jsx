@@ -84,7 +84,7 @@ export default function DishBasicStep({
           error={errors.name}
         />
 
-        {/* Category & Course Type in 2-column grid */}
+        {/* Category: the single choice per dish (Main, Side, Soup, Dessert, Kids). The course follows from it. */}
         <div
           className="dish-basic-category-grid"
           style={{
@@ -104,19 +104,6 @@ export default function DishBasicStep({
             error={errors.categoryId}
           />
 
-          <CustomSelect
-            label="Course Type"
-            required
-            value={formData.type || 'main'}
-            onChange={(val) => onFieldChange('type', val)}
-            options={[
-              { value: 'main', label: 'Main' },
-              { value: 'side', label: 'Side' },
-              { value: 'soup', label: 'Soup' },
-              { value: 'dessert', label: 'Dessert' },
-              { value: 'kids', label: 'Kids' },
-            ]}
-          />
         </div>
 
         {/* Description */}
@@ -151,6 +138,11 @@ export default function DishBasicStep({
           label="Spice Level"
           required
         />
+        {formData.spiceLevel === 'medium' && (
+          <p style={{ margin: '-4px 0 10px', fontSize: '0.7rem', color: '#92400e' }}>
+            This dish is still marked Medium, which is no longer used. Choose None, Mild or Spicy.
+          </p>
+        )}
       </div>
 
       {/* RIGHT COLUMN: Dish Photography Uploader (max 3 images) */}

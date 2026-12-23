@@ -5,6 +5,7 @@ const adminAuthController = require('../../controllers/admin-controllers/auth.co
 const { optionalAuth } = require('../../middleware/auth.middleware');
 
 // RBAC: public auth endpoints (session resolved inside controllers / optionalAuth)
+router.get('/config', userAuthController.getAuthConfig);
 router.post('/register/send-code', userAuthController.sendSignupCode);
 router.post('/verify-code', userAuthController.verifyCode);
 router.post('/register', userAuthController.register);

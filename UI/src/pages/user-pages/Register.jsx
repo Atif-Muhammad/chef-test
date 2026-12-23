@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../config/shared/api';
+import { useQuery } from '@tanstack/react-query';
 import VerificationCodeInput from '../../components/shared/VerificationCodeInput';
 import {
   MailIcon,
@@ -35,6 +36,9 @@ export default function Register() {
   const [step, setStep] = useState('details');
   const [code, setCode] = useState('');
   const [info, setInfo] = useState('');
+  // Without SMTP on the server the email code step is skipped (details -> password)
+  const configQuery = useQuery({ queryKey: ['/auth/config'], staleTime: Infinity });
+  const emailVerification = configQuery.data?.emailVerification !== false;
 
   // If already authenticated as client, redirect to catalogue or target subpage
   useEffect(() => {
@@ -63,7 +67,7 @@ export default function Register() {
         return setError('Please enter your email address.');
       }
       if (!agreeTerms) {
-        return setError('Please agree to the Terms & Conditions and Privacy Policy.');
+        return setError('Please agree to the Service Terms and Privacy Policy.');
       }
     }
     if (step === 'code' && !/^\d{4}$/.test(code)) {
@@ -81,9 +85,14 @@ export default function Register() {
     setLoading(true);
     try {
       if (step === 'details') {
-        await sendCode();
-        setCode('');
-        setStep('code');
+        if (emailVerification) {
+          await sendCode();
+          setCode('');
+          setStep('code');
+        } else {
+          setInfo('');
+          setStep('password');
+        }
       } else if (step === 'code') {
         await api.post('/auth/verify-code', { email: formData.email.trim(), code, purpose: 'signup' });
         setInfo('Email verified. Now set your password.');
@@ -204,7 +213,7 @@ export default function Register() {
                   Browse &amp; Select
                 </h4>
                 <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#656056' }}>
-                  Explore a delicious menu of seasonal dishes.
+                  Explore a delicious menu of chef-crafted dishes.
                 </p>
               </div>
             </div>
@@ -255,7 +264,7 @@ export default function Register() {
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: '0.82rem', fontWeight: 700, color: '#2c3917' }}>
-                  Plan Your Visit
+                  Plan Your Menu
                 </h4>
                 <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#656056' }}>
                   Select dishes, specify servings and add special requests.
@@ -650,11 +659,11 @@ export default function Register() {
                 <span>
                   I agree to the{' '}
                   <Link
-                    to="/terms-and-conditions"
+                    to="/service-terms"
                     target="_blank"
                     style={{ color: '#292524', textDecoration: 'underline', fontWeight: 600 }}
                   >
-                    Terms &amp; Conditions
+                    Service Terms
                   </Link>{' '}
                   and{' '}
                   <Link
@@ -699,7 +708,7 @@ export default function Register() {
               }}
             >
               {step === 'details'
-                ? loading ? 'Sending code...' : 'Send Verification Code →'
+                ? loading ? 'Sending code...' : emailVerification ? 'Send Verification Code →' : 'Continue →'
                 : step === 'code'
                   ? loading ? 'Verifying...' : 'Verify Email →'
                   : loading ? 'Creating account...' : 'Create Account →'}

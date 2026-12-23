@@ -5,10 +5,10 @@ import { Clock } from 'lucide-react';
 import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
 import { DishDetailSkeleton } from '../../components/skeletons';
+import KeyIngredients, { STORAGE_MESSAGE } from '../../components/user-components/KeyIngredients';
 import {
   SparkleIcon,
   WarningIcon,
-  SnowflakeIcon,
   HeartIcon,
 } from '../../components/shared/Icons';
 
@@ -73,7 +73,7 @@ export default function DishDetail() {
   const queryClient = useQueryClient();
   const dishQuery = useQuery({ queryKey: [`/dishes/${id}`] });
   const dish = dishQuery.data?.dish || null;
-  const allDishesQuery = useQuery({ queryKey: ['/dishes'], enabled: !!dish });
+  const allDishesQuery = useQuery({ queryKey: ['/dishes', { limit: 500 }], enabled: !!dish });
   const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
   const isFav = (favouritesQuery.data?.favourites || []).some((f) => f._id === id);
   const loading =
@@ -177,12 +177,12 @@ export default function DishDetail() {
       id: d._id,
       dishObj: d,
       name: d.name,
-      categoryName: d.categoryId?.name || d.category || d.type || 'Seasonal',
+      categoryName: d.categoryId?.name || d.category || d.type || 'Main',
       dietaryTags: Array.isArray(d.dietaryTags) ? d.dietaryTags : d.dietary ? [d.dietary] : [],
       cuisineTags: Array.isArray(d.cuisineTags) ? d.cuisineTags : d.cuisine ? [d.cuisine] : [],
       spiceLevel: d.spiceLevel,
       isTimeIntensive: d.isTimeIntensive,
-      img: d.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+      img: d.photoUrl || '/assets/dish-placeholder.svg',
     }));
 
     setSimilarDishes(related);
@@ -273,9 +273,7 @@ export default function DishDetail() {
 
   // Content availability flags for perfect alignment
   const hasNotes = Boolean(currentDish.description && currentDish.description.trim());
-  const hasStorage = Boolean(
-    currentDish.storageDuration || currentDish.reheatingInstructions || currentDish.freezingSuitability
-  );
+  const hasStorage = true; // shared storage message (per-dish storage notes stay private to the chef)
   const hasIngredients = Array.isArray(dishIngredients) && dishIngredients.length > 0;
   const hasLeftDetails = hasNotes || hasStorage;
 
@@ -324,11 +322,11 @@ export default function DishDetail() {
           }}
         >
           <img
-            src={currentDish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+            src={currentDish.photoUrl || '/assets/dish-placeholder.svg'}
             alt={currentDish.name}
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             onError={(e) => {
-              e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+              e.target.src = '/assets/dish-placeholder.svg';
             }}
           />
 
@@ -377,7 +375,7 @@ export default function DishDetail() {
                 boxShadow: 'none',
               }}
             >
-              Time-Intensive (Max 2 per visit)
+              Extra Prep Time
             </span>
           )}
         </div>
@@ -407,19 +405,6 @@ export default function DishDetail() {
                 {currentDish.type === 'kids' ? 'Kids' : currentDish.type === 'dessert' ? 'Dessert' : currentDish.type === 'soup' ? 'Soup' : currentDish.type === 'side' ? 'Side' : 'Main'}
               </span>
 
-              <span
-                style={{
-                  fontSize: '0.72rem',
-                  padding: '2px 8px',
-                  borderRadius: '4px',
-                  backgroundColor: '#f1f6ec',
-                  color: '#2e3b12',
-                  fontWeight: 700,
-                  border: '1px solid rgba(46, 59, 18, 0.15)',
-                }}
-              >
-                Base Servings: 2
-              </span>
 
               {(currentDish.suitableForAges1to5 || currentDish.isKidsMeal) && (
                 <span
@@ -433,7 +418,7 @@ export default function DishDetail() {
                     fontWeight: 600,
                   }}
                 >
-                  Suitable for ages 1–5
+                  Child-friendly
                 </span>
               )}
 
@@ -514,7 +499,8 @@ export default function DishDetail() {
                 boxShadow: 'none',
               }}
             >
-              {/* Dietary Information */}
+              {/* Dietary Information (hidden when the dish has no dietary labels) */}
+              {dietaryList.length > 0 && (
               <div>
                 <span
                   style={{
@@ -527,12 +513,9 @@ export default function DishDetail() {
                 >
                   Dietary Information:
                 </span>
-                {dietaryList.length > 0 ? (
-                  renderTagsWithOverflow(dietaryList, 'dietary')
-                ) : (
-                  <span style={{ fontSize: '0.74rem', color: '#716c62' }}>Standard culinary preparation</span>
-                )}
+                {renderTagsWithOverflow(dietaryList, 'dietary')}
               </div>
+              )}
 
               {/* Nutritional Highlights */}
               {nutritionalList.length > 0 && (
@@ -645,7 +628,7 @@ export default function DishDetail() {
                 transition: 'all 0.12s ease',
               }}
             >
-              {inCart ? '✓ Selected in Menu Plan' : 'Add to Menu Plan \u2192'}
+              {inCart ? '✓ Added' : '+ Add to Menu'}
             </button>
 
             <button
@@ -670,7 +653,7 @@ export default function DishDetail() {
               }}
             >
               <HeartIcon filled={isFav} animating={isFavAnimating} size={15} color="#dc2626" />
-              <span>{isFav ? 'Saved in Personal Favourites' : 'Save to Personal Favourites'}</span>
+              <span>{isFav ? 'Saved to Favourites' : 'Save to Favourites'}</span>
             </button>
           </div>
         </div>
@@ -732,155 +715,21 @@ export default function DishDetail() {
                     flex: hasNotes ? 'none' : 1,
                   }}
                 >
-                  <h4 style={{ fontSize: '0.88rem', color: '#2e3b12', margin: '0 0 10px', fontWeight: 700 }}>
-                    Storage & Reheating Guidance
+                  <h4 style={{ fontSize: '0.88rem', color: '#2e3b12', margin: '0 0 8px', fontWeight: 700 }}>
+                    Storage &amp; Reheating
                   </h4>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.78rem' }}>
-                    {currentDish.storageDuration && (
-                      <div>
-                        <strong style={{ color: '#1a1814' }}>Storage Freshness: </strong>
-                        <span style={{ color: '#655e53' }}>{currentDish.storageDuration}</span>
-                      </div>
-                    )}
-
-                    {currentDish.freezingSuitability && (
-                      <div>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '3px 8px',
-                            borderRadius: '4px',
-                            backgroundColor: '#eff6ff',
-                            color: '#1d4ed8',
-                            fontWeight: 600,
-                            fontSize: '0.72rem',
-                          }}
-                        >
-                          <SnowflakeIcon size={13} color="#1d4ed8" /> Suitable for Home Freezing
-                        </span>
-                      </div>
-                    )}
-
-                    {currentDish.reheatingInstructions && (
-                      <div style={{ marginTop: '4px', paddingTop: '6px', borderTop: '1px solid #f6f3ed' }}>
-                        <strong style={{ color: '#1a1814', display: 'block', marginBottom: '3px' }}>
-                          Chef's Reheating Instructions:
-                        </strong>
-                        <p style={{ color: '#655e53', margin: 0, lineHeight: 1.5, fontStyle: 'italic' }}>
-                          {currentDish.reheatingInstructions}
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                  <p style={{ fontSize: '0.8rem', color: '#655e53', lineHeight: 1.55, margin: 0 }}>{STORAGE_MESSAGE}</p>
                 </div>
               )}
             </div>
           )}
 
-          {/* Right Details Column: Key Fresh Ingredients (Table format with quantity) */}
-          {hasIngredients && (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '8px',
-                border: '1px solid var(--color-border, #ece7de)',
-                padding: '16px 18px',
-                boxShadow: 'none',
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <h3 style={{ fontSize: '0.90rem', color: '#1a1814', margin: 0, fontWeight: 700 }}>
-                  Key Fresh Ingredients
-                </h3>
-                <span style={{ fontSize: '0.68rem', color: '#594f42', backgroundColor: '#f5eee3', padding: '2px 7px', borderRadius: '4px', fontWeight: 600 }}>
-                  2 Servings Base
-                </span>
-              </div>
-
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid #ece7de', backgroundColor: '#fbf9f5' }}>
-                      <th
-                        style={{
-                          textAlign: 'left',
-                          padding: '6px 8px',
-                          color: '#716c62',
-                          fontWeight: 600,
-                          fontSize: '0.70rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.3px',
-                        }}
-                      >
-                        Ingredient
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'right',
-                          padding: '6px 8px',
-                          color: '#716c62',
-                          fontWeight: 600,
-                          fontSize: '0.70rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.3px',
-                          width: '75px',
-                        }}
-                      >
-                        Quantity
-                      </th>
-                      <th
-                        style={{
-                          textAlign: 'right',
-                          padding: '6px 8px',
-                          color: '#716c62',
-                          fontWeight: 600,
-                          fontSize: '0.70rem',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.3px',
-                          width: '65px',
-                        }}
-                      >
-                        Unit
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dishIngredients.map((ing, i) => {
-                      const qty = ing.qtyPer2 ?? ing.quantity ?? ing.qty ?? '-';
-                      return (
-                        <tr
-                          key={i}
-                          style={{
-                            borderBottom: i === dishIngredients.length - 1 ? 'none' : '1px solid #f6f3ed',
-                          }}
-                        >
-                          <td style={{ padding: '6px 8px', color: '#1a1814', fontWeight: 500 }}>
-                            {ing.name}
-                          </td>
-                          <td style={{ padding: '6px 8px', color: '#2e3b12', fontWeight: 600, textAlign: 'right' }}>
-                            {qty}
-                          </td>
-                          <td style={{ padding: '6px 8px', color: '#655e53', textAlign: 'right' }}>
-                            {ing.unit || 'Fresh'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {/* Right Details Column: Key Ingredients (names only) */}
+          {hasIngredients && <KeyIngredients ingredients={dishIngredients} />}
         </div>
       )}
 
-      {/* BOTTOM SECTION: Similar Seasonal Selections Row (Flush Full Width, Perfect Uniform Top Spacing) */}
+      {/* BOTTOM SECTION: You May Also Like Row (Flush Full Width, Perfect Uniform Top Spacing) */}
       {similarDishes.length > 0 && (
         <div className="dish-similar-section">
           <div style={{ marginBottom: '14px' }}>
@@ -893,7 +742,7 @@ export default function DishDetail() {
                 fontFamily: 'var(--font-heading)',
               }}
             >
-              Similar Seasonal Selections
+              You May Also Like
             </h3>
             <p style={{ margin: 0, fontSize: '0.74rem', color: '#716c62' }}>
               Handpicked recommendations matching category and flavour profile.
@@ -911,7 +760,7 @@ export default function DishDetail() {
                       alt={s.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={(e) => {
-                        e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                        e.target.src = '/assets/dish-placeholder.svg';
                       }}
                     />
                   </div>

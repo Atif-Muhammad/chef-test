@@ -110,7 +110,7 @@ export default function Login() {
               maxWidth: '380px',
             }}
           >
-            Browse, select and personalise your menu for an unforgettable private dining experience.
+            Browse, select and personalise your menu with Chef Missy.
           </p>
 
           {/* 3 Value Pillars */}
@@ -134,7 +134,7 @@ export default function Login() {
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: '0.82rem', fontWeight: 700, color: '#2c3917' }}>
-                  Seasonal Dishes
+                  Chef-Crafted Dishes
                 </h4>
                 <p style={{ margin: '1px 0 0', fontSize: '0.72rem', color: '#656056' }}>
                   A wide selection of wholesome meals, full of flavour.

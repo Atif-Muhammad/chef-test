@@ -1,7 +1,7 @@
 const env = require('../../config/env');
 
 module.exports = ({ user, visit, shoppingList }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -16,16 +16,16 @@ module.exports = ({ user, visit, shoppingList }) => {
   const message = `
 Hello ${user.name},
 
-Chef Missy has finalized and approved your shopping list for your upcoming visit on ${visitDateFormatted}!
+Chef Missy has finalized and approved your shopping list for your upcoming menu on ${visitDateFormatted}!
 
-Visit Summary:
+Booking Summary:
 - Adults: ${visit.adults || 2}, Children: ${visit.children || 0}${visit.childrenAges ? ` (Ages: ${visit.childrenAges})` : ''}
-- Arrival Window: ${visit.arrivalWindow || 'To be confirmed'}
+- Time slot: ${visit.arrivalWindow || 'To be confirmed'}
 
 Approved Ingredients Shopping List:
 ${itemsText}
 
-You can also view your visit details and menu anytime on your client portal:
+You can also view your menu anytime on your client portal:
 ${env.CLIENT_URL}/visits/${visit._id}
 
 Warm regards,

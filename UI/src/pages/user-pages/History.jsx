@@ -196,7 +196,7 @@ export default function History() {
         _id: dishObj._id || item.dishId,
         name: dishObj.name || 'Selected Dish',
         course: item.course || dishObj.course || 'Main Course',
-        photoUrl: dishObj.photoUrl || '/assets/dishes/lemon-herb-salmon.png',
+        photoUrl: dishObj.photoUrl || '/assets/dish-placeholder.svg',
         dietary: dishObj.dietary,
       });
     });
@@ -206,7 +206,7 @@ export default function History() {
   const getStatusBadge = (status) => {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
-      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready for Pickup' },
+      ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Prepared' },
       pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
@@ -261,7 +261,7 @@ export default function History() {
             Past Menus
           </h1>
           <p className="user-page-subtitle">
-            Browse your past menus, review dish choices, and quickly re-plan favourite dishes.
+            Revisit your past menus and enjoy your favourite dishes again.
           </p>
         </div>
 
@@ -301,7 +301,7 @@ export default function History() {
             No Past Menus Yet
           </h3>
           <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted, #716c62)', maxWidth: '420px', margin: '0 auto 16px', lineHeight: 1.45 }}>
-            Once you confirm your first menu plan, your full dish choices and menu details will appear here.
+            Your previous menus will appear here.
           </p>
           <Link to="/cart">
             <button
@@ -338,7 +338,7 @@ export default function History() {
             <button
               type="button"
               onClick={() => scrollCarousel('left')}
-              title="Previous boxes"
+              title="Previous menus"
               className="history-carousel-btn"
               style={{
                 width: '32px',
@@ -523,7 +523,7 @@ export default function History() {
             <button
               type="button"
               onClick={() => scrollCarousel('right')}
-              title="Next boxes"
+              title="Next menus"
               className="history-carousel-btn"
               style={{
                 width: '32px',
@@ -592,7 +592,7 @@ export default function History() {
                   </div>
                   <div>
                     <span className="history-metric-label" style={{ fontSize: '0.70rem', color: 'var(--color-text-muted, #716c62)', display: 'block', fontWeight: 500 }}>
-                      Cooking Date
+                      Date
                     </span>
                     <strong className="history-metric-value" style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
                       {new Date(selectedVisit.visitDate).toLocaleDateString('en-US', {
@@ -636,7 +636,7 @@ export default function History() {
                   </div>
                   <div>
                     <span className="history-metric-label" style={{ fontSize: '0.70rem', color: 'var(--color-text-muted, #716c62)', display: 'block', fontWeight: 500 }}>
-                      Family Portions
+                      Servings
                     </span>
                     <strong className="history-metric-value" style={{ fontSize: '0.84rem', color: '#1a1814', fontWeight: 700 }}>
                       {selectedVisit.guests || 2} Portions
@@ -754,11 +754,11 @@ export default function History() {
                             }}
                           >
                             <img
-                              src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                              src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                               alt={dish.name || 'Dish'}
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               onError={(e) => {
-                                e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                                e.target.src = '/assets/dish-placeholder.svg';
                               }}
                             />
                           </div>

@@ -5,7 +5,8 @@ function errorHandler(err, req, res, next) {
 
   if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors).map((e) => e.message);
-    return res.status(400).json({ message: 'Validation Error', errors: messages });
+    // Show the actual reason (which field and why) instead of a bare "Validation Error"
+    return res.status(400).json({ message: `Please check your details: ${messages.join(' ')}`, errors: messages });
   }
 
   if (err.name === 'CastError') {

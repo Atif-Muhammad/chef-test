@@ -87,10 +87,10 @@ export default function DishDietaryStep({
       <ToggleSwitch
         id="isTimeIntensive"
         label="Time-Intensive Preparation (30+ Minutes)"
-        description="Dishes requiring 30+ minutes of preparation. Clients are restricted to at most 2 time-intensive dishes per visit."
+        description="Dishes requiring 30+ minutes of preparation. Clients are restricted to at most 2 time-intensive dishes per menu."
         checked={Boolean(formData.isTimeIntensive)}
         onChange={(val) => onFieldChange('isTimeIntensive', val)}
-        badge={<><Clock size={12} color="#92400e" style={{ flexShrink: 0 }} /> Max 2 / Visit</>}
+        badge={<><Clock size={12} color="#92400e" style={{ flexShrink: 0 }} /> Max 2 / Menu</>}
         badgeColor="warning"
         optional
       />
@@ -99,7 +99,7 @@ export default function DishDietaryStep({
       <ToggleSwitch
         id="freezingSuitability"
         label="Suitable for Freezing"
-        description="Dish retains its moisture, texture, and flavor profile when stored in a home freezer."
+        description="Dish retains its moisture, texture and flavour when stored in a home freezer."
         checked={Boolean(formData.freezingSuitability)}
         onChange={(val) => onFieldChange('freezingSuitability', val)}
         badge={formData.freezingSuitability ? <><SnowflakeIcon size={12} color="#065f46" /> Freezer Safe</> : ''}

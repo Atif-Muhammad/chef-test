@@ -80,7 +80,7 @@ export default function ShoppingList() {
       const res = await copyMutation.mutateAsync(sourceVisit._id);
       setItems(res.data.shoppingList || []);
       setSaveMessage(
-        `Filled ${res.data.shoppingList?.length || 0} items from previous visit on ${formatLocalDate(
+        `Filled ${res.data.shoppingList?.length || 0} items from previous booking on ${formatLocalDate(
           sourceVisit.visitDate
         )}! You can now adjust quantities, notes, or add items before saving.`
       );
@@ -111,7 +111,7 @@ export default function ShoppingList() {
     setSaveMessage('');
     try {
       await saveMutation.mutateAsync(items);
-      setSaveMessage('Shopping list saved for this visit! Master recipes remain untouched.');
+      setSaveMessage('Shopping list saved for this booking! Master recipes remain untouched.');
     } catch (err) {
       setSaveMessage(`Error: ${err.message}`);
     }
@@ -142,7 +142,7 @@ export default function ShoppingList() {
   if (loading) return <ShoppingListSkeleton />;
   if (!data)
     return (
-      <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '12px 0' }}>Visit not found.</div>
+      <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '12px 0' }}>Booking not found.</div>
     );
 
   const currentClientId = data.client?._id || data.client?.id;
@@ -173,7 +173,7 @@ export default function ShoppingList() {
           </Link>
           <h1 className="admin-page-title" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
             <ClipboardIcon size={18} color="var(--color-primary, #2e3b12)" style={{ flexShrink: 0 }} />
-            <span>Visit Shopping List</span>
+            <span>Booking Shopping List</span>
           </h1>
         </div>
 
@@ -583,7 +583,7 @@ export default function ShoppingList() {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)' }}>
-              Select a previous visit shopping list to copy into this appointment. Custom items, substitutions, and quantities will be populated for you to review and edit.
+              Select a previous booking’s shopping list to copy into this appointment. Custom items, substitutions, and quantities will be populated for you to review and edit.
             </p>
 
             {/* Search filter for past lists */}
@@ -638,7 +638,7 @@ export default function ShoppingList() {
               </div>
             ) : filteredCopyVisits.length === 0 ? (
               <p style={{ textAlign: 'center', color: '#a8a29e', padding: '16px 0', fontSize: '0.74rem' }}>
-                No prior visits with shopping lists found.
+                No previous bookings with shopping lists found.
               </p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '280px', overflowY: 'auto' }}>

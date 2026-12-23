@@ -75,6 +75,9 @@ const sendIncompleteAppointmentInvitation = (user, visit, missingItems = []) =>
   send(user.email, emailTemplates.incompleteAppointment({ user, visit, missingItems }));
 
 module.exports = {
+  // false until SMTP_USER/SMTP_PASS are set: email-dependent steps (sign-up codes, reset codes) are then
+  // skipped or replaced, and notification emails are only logged, so every request still goes through
+  emailEnabled: smtpConfigured,
   sendVerificationCodeEmail,
   sendSubmissionConfirmation,
   sendAdminNewOrderAlert,

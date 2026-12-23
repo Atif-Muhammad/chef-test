@@ -1,7 +1,7 @@
 import React from 'react';
 import IngredientsEditor from './IngredientsEditor';
 import ToggleSwitch from '../../shared/ToggleSwitch';
-import { LockIcon, ChildIcon } from '../../shared/Icons';
+import { LockIcon } from '../../shared/Icons';
 
 /**
  * DishRecipeStep (Step 3)
@@ -82,27 +82,13 @@ export default function DishRecipeStep({
         />
       </div>
 
-      {/* Publication & Kids' Meal Settings */}
+      {/* Publication settings (Kids is now chosen as the dish's Category) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <ToggleSwitch
-          id="isKidsMeal"
-          label="Kids' Meal Option (Ages 1–5)"
-          description="Tailored portion/seasoning suitable for toddlers and younger children in family meal prep."
-          checked={Boolean(formData.isKidsMeal || formData.suitableForAges1to5)}
-          onChange={(val) => {
-            onFieldChange('isKidsMeal', val);
-            onFieldChange('suitableForAges1to5', val);
-          }}
-          badge={(formData.isKidsMeal || formData.suitableForAges1to5) ? <><ChildIcon size={12} color="#065f46" /> Kids' Friendly (Ages 1–5)</> : ''}
-          badgeColor="primary"
-          disabled={disabled}
-          optional
-        />
 
         <ToggleSwitch
           id="isPublished"
           label="Publish to Client Menu Catalogue"
-          description="When active, clients can view this dish in their portal and request it for upcoming visits."
+          description="When active, clients can view this dish in their portal and request it for upcoming menus."
           checked={formData.isPublished !== false}
           onChange={(val) => onFieldChange('isPublished', val)}
           badge={formData.isPublished !== false ? 'Live in Catalogue' : 'Draft / Hidden'}

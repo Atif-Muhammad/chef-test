@@ -521,7 +521,7 @@ export default function DishFilterDrawer({
                 { value: 'all', label: 'Any spice level' },
                 { value: 'none', label: 'None (no chilli heat)' },
                 { value: 'mild', label: 'Mild', icon: '/assets/spice-mild.png' },
-                { value: 'medium', label: 'Medium' },
+                { value: 'spicy', label: 'Spicy', icon: '/assets/spice-spicy.png' },
               ].map((opt) => {
                 const selected = selectedSpice === opt.value;
                 return (

@@ -138,7 +138,7 @@ export default function AdminNotifications() {
         </div>
       </div>
       <p className="admin-page-subtitle">
-        Operational updates for client box orders, appointment confirmations, and menu preferences.
+        Stay updated on menu submissions, appointment confirmations and changes to dietary preferences.
       </p>
 
       {/* Filter Tabs */}
@@ -264,7 +264,7 @@ export default function AdminNotifications() {
           <p style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)', margin: 0, maxWidth: '400px', marginLeft: 'auto', marginRight: 'auto' }}>
             {filter === 'unread'
               ? 'All in-system notifications have been read. Switch to "All Notifications" to browse previous alerts.'
-              : 'When clients book boxes, adjust meal selections, or update requirements, notifications will appear here.'}
+              : 'New notifications will appear here when clients submit or change a menu or update their dietary requirements.'}
           </p>
         </div>
       ) : (

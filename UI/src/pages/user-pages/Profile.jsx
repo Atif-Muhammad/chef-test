@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Phone,
   Mail,
   MapPin,
   Calendar,
@@ -30,7 +29,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../config/shared/api';
-import CustomDatePicker from '../../components/shared/CustomDatePicker';
 import { formatLocalDate } from '../../utils/formatters';
 
 const DIETARY_PRESETS = [
@@ -98,10 +96,10 @@ export default function Profile() {
   const [editFormData, setEditFormData] = useState({
     name: '',
     email: '',
-    phone: '',
     location: '',
-    dob: '',
-    gender: '',
+    adultsCount: 2,
+    childrenCount: 0,
+    childrenAges: '',
     specialRequests: '',
     dislikedIngredients: '',
   });
@@ -146,10 +144,10 @@ export default function Profile() {
     setEditFormData({
       name: user.name || '',
       email: user.email || '',
-      phone: user.phone || '',
       location: user.location || '',
-      dob: user.dob || '',
-      gender: user.gender || '',
+      adultsCount: user.adultsCount || 2,
+      childrenCount: user.childrenCount || 0,
+      childrenAges: user.childrenAges || '',
       specialRequests: user.specialRequests || '',
       dislikedIngredients: Array.isArray(user.dislikedIngredients)
         ? user.dislikedIngredients.join(', ')
@@ -306,10 +304,11 @@ export default function Profile() {
 
       const payload = {
         name: editFormData.name.trim(),
-        phone: editFormData.phone.trim(),
         location: editFormData.location.trim(),
-        dob: editFormData.dob.trim(),
-        gender: editFormData.gender.trim(),
+        adultsCount: Number(editFormData.adultsCount) || 1,
+        childrenCount: Number(editFormData.childrenCount) || 0,
+        // ages only make sense when there are children
+        childrenAges: Number(editFormData.childrenCount) > 0 ? String(editFormData.childrenAges || '').trim() : '',
         specialRequests: editFormData.specialRequests.trim(),
         dislikedIngredients: dislikedList,
         dietaryPreferences: combinedDietary,
@@ -324,7 +323,7 @@ export default function Profile() {
         setUser({ ...user, ...payload });
       }
 
-      setSavedMessage('Profile and dining preferences updated successfully.');
+      setSavedMessage('Profile and food preferences updated successfully.');
       setIsEditModalOpen(false);
       setTimeout(() => setSavedMessage(''), 4000);
     } catch (err) {
@@ -576,7 +575,7 @@ export default function Profile() {
                   </div>
                 )}
 
-                {(user?.location || user?.phone) && (
+                {user?.location && (
                   <div
                     style={{
                       display: 'flex',
@@ -592,12 +591,6 @@ export default function Profile() {
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                         <MapPin size={12} color="#716c62" style={{ flexShrink: 0 }} />
                         <span>{user.location}</span>
-                      </span>
-                    )}
-                    {user?.phone && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <Phone size={12} color="#716c62" style={{ flexShrink: 0 }} />
-                        <span>{user.phone}</span>
                       </span>
                     )}
                   </div>
@@ -740,10 +733,10 @@ export default function Profile() {
                 marginBottom: '2px',
               }}
             >
-              <Utensils size={11} /> Total Cooking Visits
+              <Utensils size={11} /> Total Menus
             </span>
             <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#1a1814' }}>
-              {loadingStats ? '—' : `${totalVisits} ${totalVisits === 1 ? 'Visit' : 'Visits'}`}
+              {loadingStats ? '—' : `${totalVisits} ${totalVisits === 1 ? 'Menu' : 'Menus'}`}
             </span>
           </div>
 
@@ -763,7 +756,7 @@ export default function Profile() {
             <span style={{ fontSize: '0.80rem', fontWeight: 600, color: '#1a1814' }}>
               {userDietaryList.length > 0
                 ? `${userDietaryList.length} Active`
-                : 'Standard Gourmet'}
+                : 'None selected'}
             </span>
           </div>
 
@@ -778,7 +771,7 @@ export default function Profile() {
                 marginBottom: '2px',
               }}
             >
-              <ShieldAlert size={11} /> Allergy Safeguards
+              <ShieldAlert size={11} /> Food Allergies
             </span>
             {userAllergiesList.length > 0 ? (
               <span
@@ -802,18 +795,7 @@ export default function Profile() {
                 {userAllergiesList.length} Declared
               </span>
             ) : (
-              <span
-                style={{
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  color: '#15803d',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <CheckCircle2 size={12} color="#15803d" /> No Conflicts
-              </span>
+              <span style={{ fontSize: '0.72rem', color: '#716c62' }}>None declared</span>
             )}
           </div>
         </div>
@@ -924,39 +906,38 @@ export default function Profile() {
 
               <div>
                 <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block' }}>
-                  Phone Number
-                </span>
-                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814', wordBreak: 'break-word' }}>
-                  {user?.phone || 'Not provided'}
-                </span>
-              </div>
-
-              <div>
-                <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block' }}>
-                  Cooking Address
+                  Building or Villa Name
                 </span>
                 <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814', wordBreak: 'break-word' }}>
                   {user?.location || 'Not provided'}
                 </span>
               </div>
-
               <div>
                 <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block' }}>
-                  Date of Birth
+                  Adults
                 </span>
-                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814' }}>
-                  {user?.dob || 'Not specified'}
+                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814', wordBreak: 'break-word' }}>
+                  {user?.adultsCount || 2}
                 </span>
               </div>
-
               <div>
                 <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block' }}>
-                  Gender
+                  Children
                 </span>
-                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814' }}>
-                  {user?.gender || 'Prefer not to say'}
+                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814', wordBreak: 'break-word' }}>
+                  {user?.childrenCount || 0}
                 </span>
               </div>
+              {user?.childrenCount > 0 && (
+                <div>
+                <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block' }}>
+                  Children’s Ages
+                </span>
+                <span style={{ fontSize: '0.80rem', fontWeight: 500, color: '#1a1814', wordBreak: 'break-word' }}>
+                  {user?.childrenAges || 'Not provided'}
+                </span>
+              </div>
+              )}
             </div>
           </div>
         </div>
@@ -1054,7 +1035,7 @@ export default function Profile() {
                   marginBottom: '12px',
                 }}
               >
-                Standard Gourmet — No specific dietary restrictions specified. All menus and dishes are available.
+                No dietary preferences selected.
               </div>
             )}
           </div>
@@ -1067,7 +1048,7 @@ export default function Profile() {
               color: '#8c857b',
             }}
           >
-            Menus and menu recommendations automatically prioritize recipes adhering to your dietary regimen.
+            Your dietary preferences help Chef Missy plan your menus.
           </div>
         </div>
 
@@ -1105,7 +1086,7 @@ export default function Profile() {
                     fontFamily: 'var(--font-heading, serif)',
                   }}
                 >
-                  Allergy Profile & Safeguards
+                  Food Allergies
                 </h3>
               </div>
 
@@ -1196,7 +1177,7 @@ export default function Profile() {
                 }}
               >
                 <CheckCircle2 size={16} color="#166534" />
-                <span>No declared food allergies. Standard kitchen ingredients and seasonings permitted.</span>
+                <span>No food allergies declared.</span>
               </div>
             )}
           </div>
@@ -1209,7 +1190,7 @@ export default function Profile() {
               color: '#8c857b',
             }}
           >
-            Chef Missy inspects packaging and enforces sanitized prep surfaces for all declared allergens.
+            Please let Chef Missy know about any food allergies. Severe allergies may not be accommodated.
           </div>
         </div>
 
@@ -1305,7 +1286,7 @@ export default function Profile() {
             {/* Special Culinary Requests */}
             <div>
               <span style={{ fontSize: '0.68rem', color: '#716c62', display: 'block', marginBottom: '5px' }}>
-                Special Preparation Requests
+                Food Preferences &amp; Special Requests
               </span>
               {user?.specialRequests ? (
                 <div
@@ -1338,7 +1319,7 @@ export default function Profile() {
               color: '#8c857b',
             }}
           >
-            Special requests are shared directly with Chef Missy for every cooking visit.
+            These are your ongoing preferences. For a single menu, use Special Requests when planning it.
           </div>
         </div>
       </div>
@@ -1377,7 +1358,7 @@ export default function Profile() {
                 whiteSpace: 'nowrap',
               }}
             >
-              My Saved Favorites
+              My Favourites
             </h3>
             {favourites.length > 0 && (
               <span
@@ -1416,7 +1397,7 @@ export default function Profile() {
               flexShrink: 0,
             }}
           >
-            <span className="profile-fav-link-desktop">View All Favorites</span>
+            <span className="profile-fav-link-desktop">View All Favourites</span>
             <span className="profile-fav-link-mobile">View All</span>
             <ArrowRight size={12} />
           </Link>
@@ -1425,7 +1406,7 @@ export default function Profile() {
         {loadingStats ? (
           <div style={{ padding: '20px 0', textAlign: 'center', color: '#716c62', fontSize: '0.78rem' }}>
             <Loader2 size={16} className="animate-spin" style={{ display: 'inline-block', marginRight: '6px' }} />
-            Loading favorites...
+            Loading favourites...
           </div>
         ) : favourites.length > 0 ? (
           <div
@@ -1519,7 +1500,8 @@ export default function Profile() {
                     }}
                   >
                     <span style={{ textTransform: 'capitalize' }}>
-                      {dish.category || 'Main'}
+                      {/* same course label as the catalogue and favourites (from the dish's course) */}
+                      {({ main: 'Main', side: 'Side', starter: 'Side', soup: 'Soup', dessert: 'Dessert', kids: 'Kids' })[dish.type] || 'Main'}
                     </span>
                     {dish.isTimeIntensive && (
                       <span
@@ -1551,7 +1533,7 @@ export default function Profile() {
             }}
           >
             <p style={{ fontSize: '0.76rem', color: '#716c62', margin: '0 0 8px' }}>
-              You haven't saved any favorite dishes yet.
+              You haven't saved any favourite dishes yet.
             </p>
             <Link
               to="/dishes"
@@ -1562,7 +1544,7 @@ export default function Profile() {
                 textDecoration: 'underline',
               }}
             >
-              Explore Menu Catalog & Save Favorites
+              Browse Menu & Save Favourites
             </Link>
           </div>
         )}
@@ -1689,10 +1671,10 @@ export default function Profile() {
                     fontFamily: 'var(--font-heading, serif)',
                   }}
                 >
-                  Edit Profile & Dining Preferences
+                  Edit Profile & Food Preferences
                 </h2>
                 <p className="profile-edit-modal-subtitle" style={{ fontSize: '0.72rem', color: '#716c62', margin: 0 }}>
-                  Pre-loaded with your current client details, dietary regimen, and safety safeguards.
+                  Update your details, family information, food allergies and preferences.
                 </p>
               </div>
 
@@ -1941,16 +1923,43 @@ export default function Profile() {
                       </div>
                     </div>
 
+                    <div>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
+                        Building or Villa Name
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Marina Heights, Apartment 1205"
+                        value={editFormData.location}
+                        onChange={(e) => setEditFormData({ ...editFormData, location: e.target.value })}
+                        style={{
+                            width: '100%',
+                            height: '36px',
+                            padding: '0 10px',
+                            borderRadius: '4px',
+                            border: '1px solid #ece7de',
+                            fontSize: '0.80rem',
+                            backgroundColor: '#ffffff',
+                            outline: 'none',
+                          }}
+                      />
+                    </div>
+
+                    {/* Family information: helps Chef Missy tailor meals */}
+                    <p style={{ margin: '4px 0 0', fontSize: '0.74rem', color: '#716c62' }}>
+                      Tell us a little about your family so we can better tailor your meals.
+                    </p>
                     <div className="user-form-2col">
                       <div>
                         <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                          Phone Number
+                          Number of Adults
                         </label>
                         <input
-                          type="tel"
-                          placeholder="e.g. +44 7700 900077"
-                          value={editFormData.phone}
-                          onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
+                          type="number"
+                          min="1"
+                          max="20"
+                          value={editFormData.adultsCount}
+                          onChange={(e) => setEditFormData({ ...editFormData, adultsCount: e.target.value })}
                           style={{
                             width: '100%',
                             height: '36px',
@@ -1963,16 +1972,39 @@ export default function Profile() {
                           }}
                         />
                       </div>
-
                       <div>
                         <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                          Cooking Address
+                          Number of Children
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="20"
+                          value={editFormData.childrenCount}
+                          onChange={(e) => setEditFormData({ ...editFormData, childrenCount: e.target.value })}
+                          style={{
+                            width: '100%',
+                            height: '36px',
+                            padding: '0 10px',
+                            borderRadius: '4px',
+                            border: '1px solid #ece7de',
+                            fontSize: '0.80rem',
+                            backgroundColor: '#ffffff',
+                            outline: 'none',
+                          }}
+                        />
+                      </div>
+                    </div>
+                    {Number(editFormData.childrenCount) > 0 && (
+                      <div>
+                        <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
+                          Children’s Ages
                         </label>
                         <input
                           type="text"
-                          placeholder="e.g. Kensington, London"
-                          value={editFormData.location}
-                          onChange={(e) => setEditFormData({ ...editFormData, location: e.target.value })}
+                          placeholder="e.g. 3, 7"
+                          value={editFormData.childrenAges}
+                          onChange={(e) => setEditFormData({ ...editFormData, childrenAges: e.target.value })}
                           style={{
                             width: '100%',
                             height: '36px',
@@ -1985,50 +2017,7 @@ export default function Profile() {
                           }}
                         />
                       </div>
-                    </div>
-
-                    <div className="user-form-2col">
-                      <div>
-                        <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                          Date of Birth
-                        </label>
-                        <CustomDatePicker
-                          value={editFormData.dob}
-                          onChange={(e) => setEditFormData({ ...editFormData, dob: e.target.value })}
-                          placeholder="YYYY-MM-DD"
-                          style={{
-                            height: '36px',
-                            fontSize: '0.80rem',
-                          }}
-                        />
-                      </div>
-
-                      <div>
-                        <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                          Gender
-                        </label>
-                        <select
-                          value={editFormData.gender}
-                          onChange={(e) => setEditFormData({ ...editFormData, gender: e.target.value })}
-                          style={{
-                            width: '100%',
-                            height: '36px',
-                            padding: '0 10px',
-                            borderRadius: '4px',
-                            border: '1px solid #ece7de',
-                            fontSize: '0.80rem',
-                            backgroundColor: '#ffffff',
-                            outline: 'none',
-                          }}
-                        >
-                          <option value="">Prefer not to say</option>
-                          <option value="Female">Female</option>
-                          <option value="Male">Male</option>
-                          <option value="Non-binary">Non-binary</option>
-                          <option value="Other">Other</option>
-                        </select>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 )}
 
@@ -2036,7 +2025,7 @@ export default function Profile() {
                 {modalTab === 'dietary' && (
                   <div>
                     <p style={{ fontSize: '0.74rem', color: '#716c62', margin: '0 0 12px' }}>
-                      Select the dietary regimens you follow. Menus and menu recommendations are tailored to your choices.
+                      Select any dietary preferences your family follows.
                     </p>
 
                     <div
@@ -2098,7 +2087,7 @@ export default function Profile() {
 
                     <div style={{ borderTop: '1px solid #ece7de', paddingTop: '14px' }}>
                       <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                        Other Custom Dietary Regimens
+                        Other Dietary Preferences
                       </label>
                       <input
                         type="text"
@@ -2140,7 +2129,7 @@ export default function Profile() {
                     >
                       <ShieldAlert size={16} color="#d97706" style={{ flexShrink: 0 }} />
                       <span style={{ fontSize: '0.74rem', color: '#92400e', lineHeight: 1.45 }}>
-                        Chef Missy will discuss allergies and suitable adjustments directly with each family.
+                        Please let Chef Missy know about any food allergies. Severe allergies may not be accommodated.
                       </span>
                     </div>
 
@@ -2271,11 +2260,11 @@ export default function Profile() {
 
                     <div>
                       <label style={{ fontSize: '0.74rem', fontWeight: 600, color: '#1a1814', display: 'block', marginBottom: '5px' }}>
-                        Special Culinary Requests & Exclusions
+                        Food Preferences & Special Requests
                       </label>
                       <textarea
                         rows={4}
-                        placeholder="e.g. Dressing on the side, no raw red onions, extra crispy finish on roast items"
+                        placeholder="Please share your family’s food preferences, ingredients to avoid and any special cooking requests."
                         value={editFormData.specialRequests}
                         onChange={(e) => setEditFormData({ ...editFormData, specialRequests: e.target.value })}
                         style={{

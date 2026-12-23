@@ -1,3 +1,4 @@
+const { isSlotBookable } = require('../../utils/bookingWindow');
 const Visit = require('../../models/user-models/Visit');
 const Dish = require('../../models/shared/Dish');
 const User = require('../../models/user-models/User');
@@ -45,12 +46,12 @@ exports.createVisitSelection = async (req, res, next) => {
     if (visitId) {
       targetVisit = await Visit.findOne({ _id: visitId, userId: req.user.id });
       if (!targetVisit) {
-        return res.status(404).json({ message: 'Pre-scheduled visit not found.' });
+        return res.status(404).json({ message: 'Reserved booking not found.' });
       }
       parsedDate = visitDate ? new Date(visitDate) : targetVisit.visitDate;
     } else {
       if (!visitDate) {
-        return res.status(400).json({ message: 'Visit date is required.' });
+        return res.status(400).json({ message: 'Please select a date.' });
       }
       parsedDate = new Date(visitDate);
       // Also lookup existing visit by date for this user
@@ -65,14 +66,13 @@ exports.createVisitSelection = async (req, res, next) => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     if (isNaN(parsedDate.getTime()) || parsedDate < todayStart) {
-      return res.status(400).json({ message: 'Visit date must be a valid future or current date.' });
+      return res.status(400).json({ message: 'Please select a valid future date.' });
     }
 
-    // 48-Hour advance deadline enforcement (Requirement 2 & PRD § 25, 46 - relaxed if scheduled by admin)
-    const hoursUntilVisit = (parsedDate.getTime() - Date.now()) / (1000 * 60 * 60);
-    if (hoursUntilVisit < 48 && (!targetVisit || !targetVisit.scheduledByAdmin)) {
+    // 48-hour rule against the chosen slot's start in Dubai time (relaxed if Chef Missy scheduled the date herself)
+    if (!isSlotBookable(parsedDate, arrivalWindow) && (!targetVisit || !targetVisit.scheduledByAdmin)) {
       return res.status(400).json({
-        message: 'Menu selections must be submitted at least 48 hours prior to the scheduled visit date.',
+        message: 'Please select a date and time slot at least 48 hours in advance.',
       });
     }
 
@@ -87,7 +87,7 @@ exports.createVisitSelection = async (req, res, next) => {
     // Maximum 7 dishes total limit per visit (Requirement 2 & 14)
     if (dishes.length > 7) {
       return res.status(400).json({
-        message: `Maximum 7 dishes allowed per visit. (Selected: ${dishes.length})`,
+        message: `Maximum 7 dishes allowed per menu. (Selected: ${dishes.length})`,
       });
     }
 
@@ -111,7 +111,7 @@ exports.createVisitSelection = async (req, res, next) => {
 
     if (timeIntensiveCount > 2) {
       return res.status(400).json({
-        message: `Maximum 2 time-intensive dishes (30+ min prep) allowed per visit. (Selected: ${timeIntensiveCount})`,
+        message: `Maximum 2 time-intensive dishes (30+ min prep) allowed per menu. (Selected: ${timeIntensiveCount})`,
       });
     }
 
@@ -192,13 +192,27 @@ exports.createVisitSelection = async (req, res, next) => {
     }
 
     return res.status(201).json({
-      visit,
+      visit: toClientVisit(visit),
       allergyWarnings,
     });
   } catch (err) {
     next(err);
   }
 };
+
+/**
+ * Client-safe view of a visit: the shopping list stays hidden until Chef Missy shares it, and per-dish
+ * recipe adjustments (exact ingredient quantities) never leave the admin side.
+ */
+function toClientVisit(visit) {
+  if (!visit) return visit;
+  const obj = typeof visit.toObject === 'function' ? visit.toObject() : { ...visit };
+  if (!obj.shoppingListShared) delete obj.shoppingList;
+  if (Array.isArray(obj.dishes)) {
+    obj.dishes = obj.dishes.map(({ adjustedIngredients, ...rest }) => rest);
+  }
+  return obj;
+}
 
 exports.getVisitHistory = async (req, res, next) => {
   try {
@@ -226,7 +240,7 @@ exports.getVisitHistory = async (req, res, next) => {
     );
 
     return res.json({
-      visits,
+      visits: visits.map(toClientVisit),
       total,
       page: isPaginated ? page : 1,
       hasMore: isPaginated ? skip + visits.length < total : false,
@@ -274,13 +288,8 @@ exports.getVisitByDate = async (req, res, next) => {
       (visit.scheduledByAdmin && visit.status === 'pending' && !hasDishes)
     );
 
-    const visitObj = visit.toObject();
-    if (!visitObj.shoppingListShared) {
-      delete visitObj.shoppingList;
-    }
-
     return res.json({
-      visit: visitObj,
+      visit: toClientVisit(visit),
       isPartial,
       isPast,
     });
@@ -298,16 +307,10 @@ exports.getVisitById = async (req, res, next) => {
     });
 
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
-    // Only expose shoppingList to client if shared by Chef Missy
-    const visitObj = visit.toObject();
-    if (!visitObj.shoppingListShared) {
-      delete visitObj.shoppingList;
-    }
-
-    return res.json({ visit: visitObj });
+    return res.json({ visit: toClientVisit(visit) });
   } catch (err) {
     next(err);
   }
@@ -320,14 +323,14 @@ exports.cancelVisitSelection = async (req, res, next) => {
 
     const visit = await Visit.findOne({ _id: id, userId: req.user.id });
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     if (visit.status === 'completed') {
-      return res.status(400).json({ message: 'Completed dining visits cannot be cancelled.' });
+      return res.status(400).json({ message: 'Completed menus cannot be cancelled.' });
     }
     if (visit.status === 'cancelled') {
-      return res.status(400).json({ message: 'This visit has already been cancelled.' });
+      return res.status(400).json({ message: 'This menu has already been cancelled.' });
     }
 
     visit.status = 'cancelled';
@@ -336,8 +339,8 @@ exports.cancelVisitSelection = async (req, res, next) => {
     await visit.save();
 
     return res.json({
-      message: 'Visit reservation successfully cancelled.',
-      visit,
+      message: 'Menu successfully cancelled.',
+      visit: toClientVisit(visit),
     });
   } catch (err) {
     next(err);

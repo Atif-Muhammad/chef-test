@@ -148,7 +148,7 @@ export default function ManageShoppingLists() {
       const res = await copyMutation.mutateAsync({ visitId: copyModalVisit._id, sourceVisitId: sourceVisit._id });
 
       setCopySuccessMsg(
-        `Filled ${res.data.shoppingList?.length || 0} items from visit on ${formatLocalDate(
+        `Filled ${res.data.shoppingList?.length || 0} items from booking on ${formatLocalDate(
           sourceVisit.visitDate
         )}! You can open and edit this list anytime.`
       );
@@ -160,7 +160,7 @@ export default function ManageShoppingLists() {
   // Handle Multi-Visit Combined List
   const handleGenerateCombined = async (idsToCombine = selectedIds) => {
     if (idsToCombine.length === 0) {
-      alert('Please select at least one visit using the row checkboxes.');
+      alert('Please select at least one booking using the row checkboxes.');
       return;
     }
 
@@ -630,8 +630,8 @@ export default function ManageShoppingLists() {
             search || startDate || endDate
               ? 'No dining appointments match your date and search filters.'
               : activeTab === 'upcoming'
-              ? 'No upcoming visits scheduled for selected date range.'
-              : 'No visit records found.'
+              ? 'No upcoming bookings for the selected date range.'
+              : 'No booking records found.'
           }
         />
       )}
@@ -731,7 +731,7 @@ export default function ManageShoppingLists() {
             )}
 
             <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)' }}>
-              Choose a previous visit below to copy its custom ingredients, measured quantities, and chef notes into this appointment.
+              Choose a previous booking below to copy its custom ingredients, measured quantities, and chef notes into this appointment.
             </p>
 
             {/* Quick Filter Search */}
@@ -787,7 +787,7 @@ export default function ManageShoppingLists() {
               </div>
             ) : filteredCopyVisits.length === 0 ? (
               <div style={{ textAlign: 'center', color: '#a8a29e', padding: '20px 0', fontSize: '0.74rem' }}>
-                No past visits with saved shopping lists match your search.
+                No past bookings with saved shopping lists match your search.
               </div>
             ) : (
               <div
@@ -854,7 +854,7 @@ export default function ManageShoppingLists() {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          Menu: {dishNames.join(', ') || 'Custom Dinner'}
+                          Menu: {dishNames.join(', ') || 'Custom Menu'}
                         </div>
                         <div style={{ fontSize: '0.64rem', color: '#8c857b', marginTop: '1px' }}>
                           {v.shoppingList?.length || 0} scaled ingredients &bull; {v.guests || 2} guests

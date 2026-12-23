@@ -11,7 +11,7 @@ exports.getVisitShoppingList = async (req, res, next) => {
       .populate('dishes.dishId', 'name photoUrl isTimeIntensive allergens');
 
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     return res.json({
@@ -43,7 +43,7 @@ exports.regenerateVisitShoppingList = async (req, res, next) => {
   try {
     const visit = await Visit.findById(req.params.id);
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     // Pass visit.dishes to respect adjustedIngredients overrides without altering master dishes
@@ -92,7 +92,7 @@ exports.updateVisitShoppingList = async (req, res, next) => {
 
     const visit = await Visit.findById(req.params.id);
     if (!visit) {
-      return res.status(404).json({ message: 'Visit not found.' });
+      return res.status(404).json({ message: 'Booking not found.' });
     }
 
     // Mutate the isolated snapshot on the visit document
@@ -100,7 +100,7 @@ exports.updateVisitShoppingList = async (req, res, next) => {
     await visit.save();
 
     return res.json({
-      message: 'Shopping list updated for visit.',
+      message: 'Shopping list updated for this booking.',
       shoppingList: visit.shoppingList,
     });
   } catch (err) {
@@ -157,11 +157,11 @@ exports.copyShoppingListFromVisit = async (req, res, next) => {
       Visit.findById(sourceVisitId),
     ]);
 
-    if (!targetVisit) return res.status(404).json({ message: 'Target visit not found.' });
-    if (!sourceVisit) return res.status(404).json({ message: 'Source visit not found.' });
+    if (!targetVisit) return res.status(404).json({ message: 'Target booking not found.' });
+    if (!sourceVisit) return res.status(404).json({ message: 'Source booking not found.' });
 
     if (!Array.isArray(sourceVisit.shoppingList) || sourceVisit.shoppingList.length === 0) {
-      return res.status(400).json({ message: 'Source visit has no shopping list items to copy.' });
+      return res.status(400).json({ message: 'Source booking has no shopping list items to copy.' });
     }
 
     // Clone items into the target visit
@@ -178,7 +178,7 @@ exports.copyShoppingListFromVisit = async (req, res, next) => {
     await targetVisit.save();
 
     return res.json({
-      message: 'Shopping list successfully copied from previous visit.',
+      message: 'Shopping list successfully copied from a previous booking.',
       shoppingList: targetVisit.shoppingList,
       sourceVisitDate: sourceVisit.visitDate,
     });

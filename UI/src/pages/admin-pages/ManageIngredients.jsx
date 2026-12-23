@@ -20,6 +20,7 @@ const CATEGORIES = [
   'Seafood',
   'Dairy',
   'Pantry',
+  'Frozen',
   'Grains & Pasta',
   'Herbs & Spices',
   'Oils & Vinegars',
@@ -418,7 +419,7 @@ export default function ManageIngredients() {
                 label="Aliases & Synonyms (comma-separated, PRD § 19)"
                 value={formData.aliases}
                 onChange={(e) => setFormData({ ...formData, aliases: e.target.value })}
-                placeholder="e.g. tomatoes, cherry tomatoes, plum tomatoes, roma tomato"
+                placeholder="e.g. scallion, scallions, green onion (same item, different names)"
                 style={{ marginBottom: 0 }}
               />
               <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--color-text-muted, #716c62)', marginTop: '3px' }}>
@@ -499,7 +500,7 @@ export default function ManageIngredients() {
                 Confirm Ingredient Deletion
               </h4>
               <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--color-text-muted, #716c62)', lineHeight: 1.4 }}>
-                Are you sure you want to delete ingredient <strong>"{deleteTarget.name}"</strong>? Dishes using this ingredient will no longer combine automatically in visit shopping lists.
+                Are you sure you want to delete ingredient <strong>"{deleteTarget.name}"</strong>? Dishes using this ingredient will no longer combine automatically in shopping lists.
               </p>
             </div>
           </div>

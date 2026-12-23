@@ -11,7 +11,7 @@ const {
   setAuthCookies,
   clearAuthCookie,
 } = require('../../middleware/auth.middleware');
-const { sendVerificationCodeEmail } = require('../../services/shared/email.service');
+const { sendVerificationCodeEmail, emailEnabled } = require('../../services/shared/email.service');
 const { issueCode, checkCode, discardCode } = require('../../services/shared/verificationCode.service');
 
 const normalizeEmail = (email) => String(email || '').toLowerCase().trim();
@@ -33,8 +33,14 @@ async function emailCode(email, name, purpose) {
 }
 
 // Step 1 of sign-up: email a 4-digit code to the address the user entered
+const EMAIL_UNAVAILABLE = 'Email is not available right now. Please contact Chef Missy for help with your account.';
+
+// Tells the sign-up / forgot-password pages whether the email code steps are active
+exports.getAuthConfig = (req, res) => res.json({ emailVerification: emailEnabled });
+
 exports.sendSignupCode = async (req, res, next) => {
   try {
+    if (!emailEnabled) return res.status(503).json({ message: EMAIL_UNAVAILABLE });
     const email = normalizeEmail(req.body.email);
     const name = String(req.body.name || '').trim();
     if (!name || !EMAIL_PATTERN.test(email)) {
@@ -81,8 +87,9 @@ exports.register = async (req, res, next) => {
       return res.status(409).json({ message: 'An account with this email already exists.' });
     }
 
-    // Email ownership proof: the code sent in step 1 (used up here)
-    await checkCode(email, 'signup', code, { consume: true });
+    // Email ownership proof: the code sent in step 1 (used up here). Skipped while SMTP isn't
+    // configured, otherwise nobody could sign up; it switches on automatically once SMTP is set.
+    if (emailEnabled) await checkCode(email, 'signup', code, { consume: true });
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
@@ -163,6 +170,7 @@ exports.login = async (req, res, next) => {
 
 exports.forgotPassword = async (req, res, next) => {
   try {
+    if (!emailEnabled) return res.status(503).json({ message: EMAIL_UNAVAILABLE });
     const email = normalizeEmail(req.body.email);
     if (!EMAIL_PATTERN.test(email)) {
       return res.status(400).json({ message: 'Please enter a valid email address.' });

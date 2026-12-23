@@ -5,88 +5,127 @@ const Dish = require('../../models/shared/Dish');
 const Category = require('../../models/shared/Category');
 const { serializeDish, serializeDishes } = require('../../services/shared/dishSerializer');
 
+// Category is the single choice per dish: the course (type) and the Kids flag follow from it
+const COURSE_SLUGS = ['main', 'side', 'soup', 'dessert', 'kids'];
+async function applyCategoryCourse(body) {
+  if (!body.categoryId || !mongoose.Types.ObjectId.isValid(String(body.categoryId))) return;
+  const cat = await Category.findById(body.categoryId).select('slug').lean();
+  if (!cat) return;
+  const slug = String(cat.slug || '').toLowerCase();
+  body.type = COURSE_SLUGS.includes(slug) ? slug : 'main';
+  body.isKidsMeal = body.type === 'kids';
+  body.suitableForAges1to5 = body.type === 'kids';
+}
+
+// Builds the Mongo filter for the admin dish list (shared by the list and bulk status actions)
+async function buildDishFilter({ search, category, dietaryTag, allergen, status } = {}) {
+
+  const andConditions = [];
+
+  // 1. Search (name, description, cuisineTags)
+  if (search && search.trim()) {
+    const q = search.trim();
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    andConditions.push({
+      $or: [
+        { name: regex },
+        { description: regex },
+        { cuisineTags: regex },
+      ],
+    });
+  }
+
+  // 2. Category / Course
+  if (category && category.trim()) {
+    const catTrim = category.trim();
+    if (mongoose.Types.ObjectId.isValid(catTrim) && String(new mongoose.Types.ObjectId(catTrim)) === catTrim) {
+      andConditions.push({ categoryId: catTrim });
+    } else {
+      const escaped = catTrim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const catDocs = await Category.find({
+        name: new RegExp(`^${escaped}$`, 'i'),
+      }).select('_id');
+      const catIds = catDocs.map((c) => c._id);
+      const lower = catTrim.toLowerCase();
+
+      const catOr = [{ type: lower }];
+      if (catIds.length > 0) {
+        catOr.push({ categoryId: { $in: catIds } });
+      }
+      andConditions.push({ $or: catOr });
+    }
+  }
+
+  // 3. Dietary tag
+  if (dietaryTag && dietaryTag.trim()) {
+    const escaped = dietaryTag.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    andConditions.push({
+      dietaryTags: new RegExp(`^${escaped}$`, 'i'),
+    });
+  }
+
+  // 4. Allergen
+  if (allergen && allergen.trim()) {
+    const allg = allergen.trim();
+    if (allg === 'none') {
+      andConditions.push({
+        $or: [
+          { allergens: { $size: 0 } },
+          { allergens: { $exists: false } },
+        ],
+      });
+    } else if (allg === 'has_allergens') {
+      andConditions.push({
+        allergens: { $exists: true, $ne: [] },
+      });
+    } else {
+      const escaped = allg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      andConditions.push({
+        allergens: new RegExp(`^${escaped}$`, 'i'),
+      });
+    }
+  }
+
+  // 5. Status
+  if (status) {
+    if (status === 'active') {
+      andConditions.push({ isPublished: true });
+    } else if (status === 'inactive') {
+      andConditions.push({ isPublished: false });
+    }
+  }
+
+  return andConditions.length > 0 ? { $and: andConditions } : {};
+}
+
+// Entries that need Chef Missy's review before publishing: duplicate names and likely test entries.
+// They are labelled in the list and skipped by bulk activation.
+const TEST_NAME = /^(test|abc|abd|asd|xyz|sample|dummy)\b|\btest\b/i;
+async function getReviewFlags() {
+  const all = await Dish.find({}, 'name').lean();
+  const counts = new Map();
+  all.forEach((d) => {
+    const key = String(d.name || '').trim().toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  const flags = new Map();
+  all.forEach((d) => {
+    const name = String(d.name || '').trim();
+    const reasons = [];
+    if (counts.get(name.toLowerCase()) > 1) reasons.push('Duplicate name');
+    if (name.length < 4 || TEST_NAME.test(name)) reasons.push('Possible test entry');
+    if (reasons.length) flags.set(String(d._id), reasons);
+  });
+  return flags;
+}
+
 // Dish CRUD with pagination and filtering
 exports.getAllDishesAdmin = async (req, res, next) => {
   try {
-    const { page, limit, search, category, dietaryTag, allergen, status } = req.query;
-
-    const andConditions = [];
-
-    // 1. Search (name, description, cuisineTags)
-    if (search && search.trim()) {
-      const q = search.trim();
-      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(escaped, 'i');
-      andConditions.push({
-        $or: [
-          { name: regex },
-          { description: regex },
-          { cuisineTags: regex },
-        ],
-      });
-    }
-
-    // 2. Category / Course
-    if (category && category.trim()) {
-      const catTrim = category.trim();
-      if (mongoose.Types.ObjectId.isValid(catTrim) && String(new mongoose.Types.ObjectId(catTrim)) === catTrim) {
-        andConditions.push({ categoryId: catTrim });
-      } else {
-        const escaped = catTrim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const catDocs = await Category.find({
-          name: new RegExp(`^${escaped}$`, 'i'),
-        }).select('_id');
-        const catIds = catDocs.map((c) => c._id);
-        const lower = catTrim.toLowerCase();
-
-        const catOr = [{ type: lower }];
-        if (catIds.length > 0) {
-          catOr.push({ categoryId: { $in: catIds } });
-        }
-        andConditions.push({ $or: catOr });
-      }
-    }
-
-    // 3. Dietary tag
-    if (dietaryTag && dietaryTag.trim()) {
-      const escaped = dietaryTag.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      andConditions.push({
-        dietaryTags: new RegExp(`^${escaped}$`, 'i'),
-      });
-    }
-
-    // 4. Allergen
-    if (allergen && allergen.trim()) {
-      const allg = allergen.trim();
-      if (allg === 'none') {
-        andConditions.push({
-          $or: [
-            { allergens: { $size: 0 } },
-            { allergens: { $exists: false } },
-          ],
-        });
-      } else if (allg === 'has_allergens') {
-        andConditions.push({
-          allergens: { $exists: true, $ne: [] },
-        });
-      } else {
-        const escaped = allg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        andConditions.push({
-          allergens: new RegExp(`^${escaped}$`, 'i'),
-        });
-      }
-    }
-
-    // 5. Status
-    if (status) {
-      if (status === 'active') {
-        andConditions.push({ isPublished: true });
-      } else if (status === 'inactive') {
-        andConditions.push({ isPublished: false });
-      }
-    }
-
-    const query = andConditions.length > 0 ? { $and: andConditions } : {};
+    const { page, limit } = req.query;
+    const query = await buildDishFilter(req.query);
+    const reviewFlags = await getReviewFlags();
 
     const isPaginated = page !== undefined || limit !== undefined;
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
@@ -103,7 +142,10 @@ exports.getAllDishesAdmin = async (req, res, next) => {
     }
 
     const dishes = await dishQuery;
-    const serialized = serializeDishes(dishes, true);
+    const serialized = serializeDishes(dishes, true).map((d) => ({
+      ...d,
+      reviewFlags: reviewFlags.get(String(d._id)) || [],
+    }));
 
     return res.json({
       dishes: serialized,
@@ -134,6 +176,7 @@ exports.createDish = async (req, res, next) => {
     } else if (req.body.photoUrl && (!req.body.photos || req.body.photos.length === 0)) {
       req.body.photos = [req.body.photoUrl];
     }
+    await applyCategoryCourse(req.body);
     if (req.body.isKidsMeal !== undefined || req.body.suitableForAges1to5 !== undefined) {
       const isKids = Boolean(req.body.isKidsMeal || req.body.suitableForAges1to5);
       req.body.isKidsMeal = isKids;
@@ -194,6 +237,7 @@ exports.updateDish = async (req, res, next) => {
       }
     }
 
+    await applyCategoryCourse(req.body);
     if (req.body.isKidsMeal !== undefined || req.body.suitableForAges1to5 !== undefined) {
       const isKids = Boolean(req.body.isKidsMeal || req.body.suitableForAges1to5);
       req.body.isKidsMeal = isKids;
@@ -342,6 +386,48 @@ exports.deleteCategory = async (req, res, next) => {
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ message: 'Category not found.' });
     return res.json({ message: 'Category deleted successfully.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Bulk Activate / Deactivate. Target either explicit `ids` or every dish matching `filters`
+// ("select all matching"). Flagged entries (duplicates, likely tests) are never activated in bulk.
+// `dryRun` returns the counts so the admin can confirm before anything changes.
+exports.bulkUpdateDishStatus = async (req, res, next) => {
+  try {
+    const { ids, filters, isPublished, dryRun } = req.body || {};
+    if (typeof isPublished !== 'boolean') {
+      return res.status(400).json({ message: 'isPublished must be true or false.' });
+    }
+    let target;
+    if (Array.isArray(ids) && ids.length > 0) {
+      target = { _id: { $in: ids.filter((id) => mongoose.Types.ObjectId.isValid(id)) } };
+    } else if (filters && typeof filters === 'object') {
+      // only plain string filter values, same as the list query string
+      const safe = Object.fromEntries(
+        ['search', 'category', 'dietaryTag', 'allergen', 'status'].map((k) => [k, typeof filters[k] === 'string' ? filters[k] : undefined])
+      );
+      target = await buildDishFilter(safe);
+    } else {
+      return res.status(400).json({ message: 'Select dishes or a filter first.' });
+    }
+
+    const matching = await Dish.find(target, '_id isPublished').lean();
+    const flags = isPublished ? await getReviewFlags() : new Map();
+    const skipped = matching.filter((d) => flags.has(String(d._id)));
+    const toChange = matching.filter((d) => !flags.has(String(d._id)) && d.isPublished !== isPublished);
+
+    if (!dryRun && toChange.length) {
+      await Dish.updateMany({ _id: { $in: toChange.map((d) => d._id) } }, { $set: { isPublished } });
+    }
+    return res.json({
+      matched: matching.length,
+      changed: toChange.length,
+      skippedFlagged: skipped.length,
+      alreadyInState: matching.length - toChange.length - skipped.length,
+      dryRun: Boolean(dryRun),
+    });
   } catch (err) {
     next(err);
   }

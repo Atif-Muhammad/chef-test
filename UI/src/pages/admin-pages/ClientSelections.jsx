@@ -35,7 +35,7 @@ import {
 export default function ClientSelections() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const visitIdParam = searchParams.get('visitId');
+  const visitIdParam = searchParams.get('visitId') || searchParams.get('visit');
   const [activeTab, setActiveTab] = useState('all');
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -57,6 +57,29 @@ export default function ClientSelections() {
 
   // Modals
   const [detailModalVisit, setDetailModalVisit] = useState(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  // Whether the server can send emails (SMTP configured); invitations always work via the link
+  const authConfigQuery = useQuery({ queryKey: ['/auth/config'], staleTime: Infinity });
+  const emailEnabled = authConfigQuery.data?.emailVerification === true;
+  // Link the family opens to choose dishes for a reserved date (same link as the email invitation)
+  const menuLinkFor = (visit) => {
+    const d = new Date(visit.visitDate);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `${window.location.origin}/cart?date=${date}&visitId=${visit._id}`;
+  };
+  const copyMenuLink = async (visit) => {
+    try {
+      await navigator.clipboard.writeText(menuLinkFor(visit));
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      window.prompt('Copy this link:', menuLinkFor(visit));
+    }
+  };
+  const whatsappMenuLink = (visit) =>
+    `https://wa.me/?text=${encodeURIComponent(
+      `Hello ${visit.userId?.name || ''}, please choose your dishes for your menu with Chef Missy: ${menuLinkFor(visit)}`
+    )}`;
   const [statusModal, setStatusModal] = useState({
     open: false,
     visit: null,
@@ -230,7 +253,7 @@ export default function ClientSelections() {
     if (dish.isTimeIntensive && timeIntensiveCount >= 2) {
       setCreateForm((prev) => ({
         ...prev,
-        error: 'Maximum 2 time-intensive dishes (30+ min prep) allowed per visit.',
+        error: 'Maximum 2 time-intensive dishes (30+ min prep) allowed per menu.',
       }));
       return;
     }
@@ -287,15 +310,15 @@ export default function ClientSelections() {
       return;
     }
     if (!createForm.visitDate) {
-      setCreateForm((prev) => ({ ...prev, error: 'Please select a visit date.' }));
+      setCreateForm((prev) => ({ ...prev, error: 'Please select a date.' }));
       return;
     }
     if (createForm.selectedDishes.length > 7) {
-      setCreateForm((prev) => ({ ...prev, error: 'Maximum 7 dishes allowed per visit.' }));
+      setCreateForm((prev) => ({ ...prev, error: 'Maximum 7 dishes allowed per menu.' }));
       return;
     }
     if (timeIntensiveCount > 2) {
-      setCreateForm((prev) => ({ ...prev, error: 'Maximum 2 time-intensive dishes allowed per visit.' }));
+      setCreateForm((prev) => ({ ...prev, error: 'Maximum 2 time-intensive dishes allowed per menu.' }));
       return;
     }
 
@@ -397,7 +420,7 @@ export default function ClientSelections() {
 
       setStatusModal((prev) => ({ ...prev, open: false, submitting: false }));
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update visit status');
+      alert(err.response?.data?.message || 'Failed to update booking status');
       setStatusModal((prev) => ({ ...prev, submitting: false }));
     }
   };
@@ -579,7 +602,7 @@ export default function ClientSelections() {
       render: (v) => {
         const items = [
           {
-            label: 'View Visit Details',
+            label: 'View Booking Details',
             icon: <Eye size={13} />,
             onClick: () => setDetailModalVisit(v),
           },
@@ -868,7 +891,7 @@ export default function ClientSelections() {
         <Dialog
           isOpen={Boolean(detailModalVisit)}
           onClose={() => setDetailModalVisit(null)}
-          title={`Visit Details: ${detailModalVisit.userId?.name || 'Client'}`}
+          title={`Booking Details: ${detailModalVisit.userId?.name || 'Client'}`}
           maxWidth="780px"
           cardStyle={{
             borderRadius: '4px',
@@ -892,6 +915,18 @@ export default function ClientSelections() {
               </span>
 
               <div className="dialog-footer-actions">
+                {(!detailModalVisit.dishes || detailModalVisit.dishes.length === 0) && detailModalVisit.status !== 'cancelled' && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => copyMenuLink(detailModalVisit)} style={{ borderRadius: '4px' }}>
+                      {linkCopied ? 'Link copied' : 'Copy Link'}
+                    </Button>
+                    <a href={whatsappMenuLink(detailModalVisit)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+                      <Button variant="outline" size="sm" style={{ borderRadius: '4px' }}>
+                        Share via WhatsApp
+                      </Button>
+                    </a>
+                  </>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -1171,9 +1206,9 @@ export default function ClientSelections() {
             statusModal.targetStatus === 'confirmed'
               ? 'Confirm Appointment & Arrival Window'
               : statusModal.targetStatus === 'ready'
-              ? 'Mark Order Ready for Pickup / Dispatch'
+              ? 'Mark Meals as Prepared'
               : statusModal.targetStatus === 'completed'
-              ? 'Mark Visit as Completed'
+              ? 'Mark Booking as Completed'
               : 'Decline / Cancel Appointment'
           }
           maxWidth="460px"
@@ -1374,7 +1409,7 @@ export default function ClientSelections() {
                     lineHeight: 1.4,
                   }}
                 >
-                  <strong>Box Order Ready:</strong> Marking this order as <strong>Ready</strong> will send an automated email notification to the client stating their meal box has been prepared and is ready for pickup or outbound dispatch.
+                  <strong>Meals Prepared:</strong> Marking this menu as <strong>Prepared</strong> sends the client a notification (and an email, if email is set up) that their meals have been prepared.
                 </div>
 
                 <div>
@@ -1841,7 +1876,7 @@ export default function ClientSelections() {
                     color: '#1e1b16',
                   }}
                 >
-                  Visit Date *
+                  Date *
                 </label>
                 <CustomDatePicker
                   required
@@ -2086,7 +2121,7 @@ export default function ClientSelections() {
                 </label>
                 <textarea
                   rows={2}
-                  placeholder="e.g. Birthday dinner, mild spices, prefers olive oil..."
+                  placeholder="e.g. Mild spices, prefers olive oil, pack sauces separately..."
                   value={createForm.notes}
                   onChange={(e) => setCreateForm({ ...createForm, notes: e.target.value })}
                   style={{
@@ -2287,7 +2322,10 @@ export default function ClientSelections() {
                     color: '#8c857b',
                   }}
                 >
-                  No dishes selected. Client will be invited to choose their menu via email with direct link.
+                  No dishes selected. The client will be invited to choose their menu.{' '}
+                  {emailEnabled
+                    ? 'An email with the link will also be sent.'
+                    : 'Email is not set up, so no email will be sent: after saving, open the booking and use Copy Link or Share via WhatsApp.'}
                 </div>
               )}
 
@@ -2441,6 +2479,18 @@ export default function ClientSelections() {
                                 {dish.name}
                               </span>
                               <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                                <span
+                                  style={{
+                                    fontSize: '0.58rem',
+                                    fontWeight: 700,
+                                    padding: '0 4px',
+                                    borderRadius: '2px',
+                                    backgroundColor: dish.isPublished ? '#ecfdf5' : '#f3f4f6',
+                                    color: dish.isPublished ? '#065f46' : '#6b7280',
+                                  }}
+                                >
+                                  {dish.isPublished ? 'Active' : 'Inactive'}
+                                </span>
                                 <span
                                   style={{
                                     fontSize: '0.62rem',

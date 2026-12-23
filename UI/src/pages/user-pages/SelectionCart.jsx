@@ -15,10 +15,13 @@ import {
   Search,
   CheckCircle,
   Loader2,
+  Heart,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../config/shared/api';
 import CustomDatePicker from '../../components/shared/CustomDatePicker';
+import { isSlotBookable, earliestBookableDate, SLOT_LABEL } from '../../utils/bookingWindow';
+import KeyIngredients, { STORAGE_MESSAGE } from '../../components/user-components/KeyIngredients';
 import {
   formatLocalDate,
   toDateInputValue,
@@ -51,11 +54,29 @@ export default function SelectionCart() {
   const [checkingDate, setCheckingDate] = useState(false);
 
   const queryClient = useQueryClient();
-  const dishesQuery = useQuery({ queryKey: ['/dishes'] });
-  const categoriesQuery = useQuery({ queryKey: ['/dishes/categories/all'] });
+  const dishesQuery = useQuery({ queryKey: ['/dishes', { limit: 500 }] });
   const dishes = dishesQuery.data?.dishes || [];
-  const categories = categoriesQuery.data?.categories || [];
-  const fetchingDishes = dishesQuery.isLoading || categoriesQuery.isLoading;
+  const fetchingDishes = dishesQuery.isLoading;
+
+  // Favourites: heart on each card + a Favourites tab, so saved dishes are easy to reuse when planning
+  const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
+  const favouriteIds = new Set((favouritesQuery.data?.favourites || []).map((d) => d._id));
+  const toggleFavMutation = useMutation({
+    mutationFn: ({ dishId, exists }) => (exists ? api.delete(`/favourites/${dishId}`) : api.post(`/favourites/${dishId}`)),
+    onMutate: async ({ dishId, exists }) => {
+      await queryClient.cancelQueries({ queryKey: ['/favourites'] });
+      queryClient.setQueryData(['/favourites'], (old) => {
+        const list = old?.favourites || [];
+        return {
+          ...old,
+          favourites: exists
+            ? list.filter((d) => d._id !== dishId)
+            : [...list, dishes.find((d) => d._id === dishId) || { _id: dishId }],
+        };
+      });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['/favourites'] }),
+  });
 
   // Submitting a menu changes visit data everywhere (history, details, by-date lookups)
   const submitMutation = useMutation({
@@ -185,7 +206,7 @@ export default function SelectionCart() {
         updateCartDetails({ visitDate: targetDate });
       }
     } catch (err) {
-      console.error('Failed to load box for date:', err);
+      console.error('Failed to load menu for date:', err);
       setLinkedVisit(null);
       setIsPartialVisit(false);
     } finally {
@@ -218,11 +239,11 @@ export default function SelectionCart() {
       Boolean(dish.suitableForAges1to5);
     const matchesCat =
       activeCat === 'all' ||
+      (activeCat === 'favourites' && favouriteIds.has(dish._id)) ||
       dishType === activeCat.toLowerCase() ||
       dishCatName === activeCat.toLowerCase() ||
       (activeCat === 'kids' && isKids) ||
-      (activeCat === 'side' && (dishType === 'starter' || dishCatName === 'starter')) ||
-      (dish.categoryId?._id || dish.categoryId) === activeCat;
+      (activeCat === 'side' && (dishType === 'starter' || dishCatName === 'starter'));
     const matchesSearch =
       !search ||
       dish.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -249,7 +270,14 @@ export default function SelectionCart() {
     return acc;
   }, []);
 
+  // 48-hour rule per slot (Dubai time; Morning from 10:00, Afternoon from 15:00).
+  // Dates Chef Missy scheduled herself are exempt, as on the server.
+  const minBookableDate = earliestBookableDate() || todayStr;
+  const slotOpen = (slot) => !cart.visitDate || Boolean(linkedVisit?.scheduledByAdmin) || isSlotBookable(cart.visitDate, slot);
+  const noSlotOpen = Boolean(cart.visitDate) && !slotOpen('Morning') && !slotOpen('Afternoon');
+
   const handlePreferenceChange = (pref) => {
+    if (!slotOpen(pref)) return;
     setVisitPreference(pref);
     setTimeslotChosenByUser(true);
     updateCartDetails({ arrivalWindow: pref, visitPreference: pref });
@@ -288,17 +316,22 @@ export default function SelectionCart() {
       setActiveStep(1);
       return;
     }
+    if (!slotOpen(formattedTimeslotPreview)) {
+      setError('Please select a date and time slot at least 48 hours in advance.');
+      setActiveStep(1);
+      return;
+    }
     if (cart.dishes.length === 0) {
       setError('Please select at least one dish for your menu plan.');
       setActiveStep(2);
       return;
     }
     if (totalDishes > 7) {
-      setError('You may select a maximum of 7 dishes total per visit.');
+      setError('You can choose up to 7 dishes per menu.');
       return;
     }
     if (timeIntensiveCount > 2) {
-      setError('You may choose a maximum of 2 time-intensive dishes per visit.');
+      setError('You can choose up to 2 dishes marked Extra Prep Time per visit.');
       return;
     }
 
@@ -528,7 +561,7 @@ export default function SelectionCart() {
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#92400e' }}>
-                  Chef Missy Pre-Scheduled Box &bull; Missing Details Required
+                  Date Reserved by Chef Missy &bull; Missing Details Required
                 </span>
                 <span
                   style={{
@@ -563,7 +596,7 @@ export default function SelectionCart() {
                       cursor: 'pointer',
                     }}
                   >
-                    ⚠ Box Date Missing (Step 1)
+                    ⚠ Date Missing (Step 1)
                   </span>
                 )}
                 {isTimeslotMissing && (
@@ -624,7 +657,7 @@ export default function SelectionCart() {
               <CheckCircle size={16} color="var(--color-primary, #2e3b12)" />
               <div>
                 <span style={{ fontSize: '0.80rem', fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>
-                  Chef Missy Pre-Scheduled Box
+                  Date Reserved by Chef Missy
                 </span>
                 <p style={{ margin: 0, fontSize: '0.73rem', color: '#4a463e' }}>
                   Scheduled for{' '}
@@ -637,7 +670,7 @@ export default function SelectionCart() {
                     })}
                   </strong>
                   {linkedVisit.arrivalWindow ? ` (${formatArrivalWindow(linkedVisit.arrivalWindow)})` : ''} •{' '}
-                  <strong>{linkedVisit.guests || 2} Portions</strong>. Review or customize your menu plan below.
+                  <strong>{linkedVisit.guests || 2} Servings</strong>. Review or personalise your menu plan below.
                 </p>
               </div>
             </div>
@@ -662,17 +695,17 @@ export default function SelectionCart() {
             : activeStep === 2
             ? 'Select Dishes'
             : activeStep === 3
-            ? 'Review Menu Plan'
-            : 'Menu Plan Confirmed'}
+            ? 'Review Your Menu'
+            : 'Menu Submitted'}
         </h1>
         <p style={{ color: 'var(--color-text-muted, #716c62)', fontSize: '0.78rem', margin: 0 }}>
           {activeStep === 1
             ? 'Set your preferred preparation date, time preference, and portions for Chef Missy.'
             : activeStep === 2
-            ? 'Select fresh chef-crafted dishes for your in-home meal preparation.'
+            ? 'Select fresh chef-crafted dishes for your meal preparation.'
             : activeStep === 3
-            ? 'Review your selected dishes, portion limits, and special requests before confirming.'
-            : 'Your menu plan has been successfully submitted to Chef Missy.'}
+            ? 'Please review your menu and details before submitting.'
+            : 'Your menu has been sent to Chef Missy for review.'}
         </p>
       </div>
 
@@ -888,7 +921,7 @@ export default function SelectionCart() {
                 textAlign: 'center',
               }}
             >
-              <span className="user-stepper-text-desktop">Review Menu Plan</span>
+              <span className="user-stepper-text-desktop">Review Your Menu</span>
               <span className="user-stepper-text-mobile">Review</span>
             </span>
           </div>
@@ -1002,7 +1035,7 @@ export default function SelectionCart() {
               fontFamily: 'inherit',
             }}
           >
-            Menu Submitted!
+            Your menu has been sent to Chef Missy for review.
           </h2>
 
           {/* Subtitle */}
@@ -1015,7 +1048,7 @@ export default function SelectionCart() {
               lineHeight: 1.45,
             }}
           >
-            Your menu selection has been successfully submitted.
+            Status: Pending Approval. Your shopping list will be available once your menu is approved.
           </p>
 
           {/* Thin Light Divider */}
@@ -1072,7 +1105,7 @@ export default function SelectionCart() {
               },
               {
                 num: 5,
-                en: 'Your meals will be freshly prepared for your scheduled visit.',
+                en: 'Your meals will be freshly prepared on your chosen date.',
                 jp: '予定された訪問日に合わせて、心を込めて調理します。',
               },
             ].map((step, idx) => (
@@ -1188,7 +1221,7 @@ export default function SelectionCart() {
               <ArrowRight size={12} />
             </Link>
             <Link
-              to="/catalogue"
+              to={confirmedVisit?._id ? `/visits/${confirmedVisit._id}` : '/history'}
               className="btn-anim cart-submitted-btn-secondary"
               style={{
                 padding: '7px 14px',
@@ -1205,7 +1238,7 @@ export default function SelectionCart() {
                 whiteSpace: 'nowrap',
               }}
             >
-              Browse Menu
+              View Menu
             </Link>
           </div>
         </div>
@@ -1270,11 +1303,11 @@ export default function SelectionCart() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <div style={{ width: '42px', height: '42px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0 }}>
                               <img
-                                src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                                src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                                 alt={dish.name}
                                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                 onError={(e) => {
-                                  e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                                  e.target.src = '/assets/dish-placeholder.svg';
                                 }}
                               />
                             </div>
@@ -1304,9 +1337,9 @@ export default function SelectionCart() {
                               <div style={{ fontSize: '0.68rem', color: '#716c62', display: 'flex', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
                                 <span style={{ textTransform: 'capitalize' }}>{dish.type || 'Main'}</span>
                                 {(dish.suitableForAges1to5 || dish.isKidsMeal) && (
-                                  <span style={{ color: '#065f46', fontWeight: 600 }}>• Suitable for ages 1–5</span>
+                                  <span style={{ color: '#065f46', fontWeight: 600 }}>• Child-friendly</span>
                                 )}
-                                {dish.isTimeIntensive && <span style={{ color: '#d97706', fontWeight: 600 }}>• Time-Intensive</span>}
+                                {dish.isTimeIntensive && <span style={{ color: '#d97706', fontWeight: 600 }}>• Extra Prep Time</span>}
                               </div>
                             </div>
                           </div>
@@ -1370,7 +1403,7 @@ export default function SelectionCart() {
                 >
                   <Check size={14} color={timeIntensiveCount <= 2 ? '#059669' : '#b91c1c'} strokeWidth={2.5} />
                   <span>
-                    Time-Intensive: {timeIntensiveCount}/2 {timeIntensiveCount > 2 && '(Limit exceeded)'}
+                    Extra Prep Time: {timeIntensiveCount}/2 {timeIntensiveCount > 2 && '(Limit exceeded)'}
                   </span>
                 </div>
               </div>
@@ -1463,15 +1496,18 @@ export default function SelectionCart() {
                   {loading ? (
                     <>
                       <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
-                      <span>Submitting Menu Plan...</span>
+                      <span>Submitting...</span>
                     </>
                   ) : (
                     <>
-                      <span>Confirm Menu Plan</span>
+                      <span>Submit for Review</span>
                       <ArrowRight size={13} />
                     </>
                   )}
                 </button>
+                <p style={{ margin: '2px 0 0', fontSize: '0.7rem', color: '#716c62', lineHeight: 1.45 }}>
+                  Your menu will be reviewed by Chef Missy. Your shopping list will be available once your menu is approved.
+                </p>
 
                 <button
                   type="button"
@@ -1538,7 +1574,7 @@ export default function SelectionCart() {
                           margin: 0,
                         }}
                       >
-                        Preferred Cooking Date *
+                        Preferred Date *
                       </label>
                       {isDateMissing && (
                         <span
@@ -1558,7 +1594,7 @@ export default function SelectionCart() {
                     </div>
                     <div style={{ position: 'relative' }}>
                       <CustomDatePicker
-                        min={todayStr}
+                        min={minBookableDate}
                         value={cart.visitDate || ''}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1604,6 +1640,9 @@ export default function SelectionCart() {
                         ⚠ {datePastError}
                       </div>
                     )}
+                    <p style={{ margin: '6px 0 0', fontSize: '0.7rem', color: noSlotOpen ? '#b91c1c' : '#666053' }}>
+                      Please select a date at least 48 hours in advance.
+                    </p>
                   </div>
 
                   <div>
@@ -1667,7 +1706,7 @@ export default function SelectionCart() {
                           margin: 0,
                         }}
                       >
-                        Preferred Visit Time *
+                        Preferred Time *
                       </label>
                       {isTimeslotMissing && (
                         <span
@@ -1703,12 +1742,16 @@ export default function SelectionCart() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '6px' }}>
                     {['Morning', 'Afternoon'].map((period) => {
                       const isSelected = (formattedTimeslotPreview || '').toLowerCase() === period.toLowerCase();
+                      const open = slotOpen(period);
                       return (
                         <button
                           key={period}
                           type="button"
+                          disabled={!open}
+                          title={open ? undefined : 'Less than 48 hours away'}
                           onClick={() => handlePreferenceChange(period)}
                           style={{
+                            opacity: open ? 1 : 0.45,
                             padding: '10px 12px',
                             borderRadius: '4px',
                             border: isSelected ? '1.5px solid #2e3b12' : '1px solid var(--color-border, #ece7de)',
@@ -1716,7 +1759,7 @@ export default function SelectionCart() {
                             color: isSelected ? '#2e3b12' : '#3c372f',
                             fontWeight: isSelected ? 700 : 500,
                             fontSize: '0.78rem',
-                            cursor: 'pointer',
+                            cursor: open ? 'pointer' : 'not-allowed',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1734,13 +1777,18 @@ export default function SelectionCart() {
                               display: 'inline-block',
                             }}
                           />
-                          <span>{period}</span>
+                          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                            <span>{period}</span>
+                            <span style={{ fontSize: '0.66rem', fontWeight: 500, color: '#716c62' }}>{SLOT_LABEL[period]}</span>
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                   <p style={{ margin: '8px 0 0', fontSize: '0.70rem', color: '#666053', lineHeight: 1.4 }}>
-                    * This is a preference. The exact visit time will be confirmed directly with Chef Missy.
+                    {noSlotOpen
+                      ? 'Both time slots on this date are less than 48 hours away. Please choose a later date.'
+                      : 'Please select the day and time slot agreed with Chef Missy.'}
                   </p>
                 </div>
 
@@ -1758,13 +1806,13 @@ export default function SelectionCart() {
                     Special Requests
                   </label>
                   <p style={{ margin: '0 0 6px', fontSize: '0.70rem', color: '#666053', lineHeight: 1.4 }}>
-                    Please mention any ingredient dislikes or specific requests for your in-home cooking session.
+                    Let us know if you’d like to request a dish not listed on the menu, avoid certain ingredients or have items prepared or packed separately. You can buy the ingredients yourself or ask Chef Missy to shop for an extra AED 50.
                   </p>
                   <textarea
                     rows={3}
                     value={cart.notes || ''}
                     onChange={(e) => updateCartDetails({ notes: e.target.value })}
-                    placeholder="E.g. ingredient dislikes, adjustments to sauces or seasonings, kitchen access notes..."
+                    placeholder="Please pack the pasta and sauce separately."
                     style={{
                       width: '100%',
                       padding: '8px 10px',
@@ -1877,8 +1925,8 @@ export default function SelectionCart() {
                   />
                 </div>
 
-                {/* Filter pill buttons */}
-                <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', marginBottom: '14px', paddingBottom: '2px' }}>
+                {/* Filter pill buttons: wrap onto a second line on narrow screens so every tab (incl. Kids) stays visible */}
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '14px' }}>
                   {[
                     { key: 'all', label: `All Dishes (${dishes.length})` },
                     { key: 'main', label: 'Main' },
@@ -1886,6 +1934,7 @@ export default function SelectionCart() {
                     { key: 'soup', label: 'Soup' },
                     { key: 'dessert', label: 'Dessert' },
                     { key: 'kids', label: 'Kids' },
+                    { key: 'favourites', label: `My Favourites (${favouriteIds.size})` },
                   ].map((tab) => {
                     const isActive = activeCat === tab.key;
                     return (
@@ -1911,50 +1960,27 @@ export default function SelectionCart() {
                       </button>
                     );
                   })}
-                  {categories.map((c) => {
-                    const active = activeCat === c._id;
-                    return (
-                      <button
-                        key={c._id}
-                        type="button"
-                        onClick={() => setActiveCat(c._id)}
-                        className="btn-anim"
-                        style={{
-                          padding: '5px 12px',
-                          borderRadius: '3px',
-                          border: `1px solid ${active ? 'var(--color-primary, #2e3b12)' : 'var(--color-border, #ece7de)'}`,
-                          backgroundColor: active ? 'var(--color-primary, #2e3b12)' : '#ffffff',
-                          color: active ? '#ffffff' : '#1e1b16',
-                          fontSize: '0.72rem',
-                          fontWeight: active ? 600 : 500,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          boxShadow: 'none',
-                        }}
-                      >
-                        {c.name}
-                      </button>
-                    );
-                  })}
                 </div>
 
                 {/* Course Selection Cards Grid */}
                 {fetchingDishes ? (
                   <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted, #716c62)', fontSize: '0.80rem' }}>
-                    Loading fresh seasonal dishes...
+                    Loading dishes...
                   </div>
                 ) : filteredDishes.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted, #716c62)', fontSize: '0.80rem' }}>
                     No dishes found matching your search.
                   </div>
                 ) : (
-                  <div key={activeCat + '_' + search} className="course-grid-transition cart-dishes-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '14px' }}>
+                  <div key={activeCat + '_' + search} className="course-grid-transition cart-dishes-grid">
                     {filteredDishes.map((dish) => {
                       const inCart = cart.dishes.some((d) => d._id === dish._id);
                       const dishConflict = getDishConflict(dish);
+                      const blocked = !inCart && (totalDishes >= 7 || (dish.isTimeIntensive && timeIntensiveCount >= 2));
                       return (
                         <div
                           key={dish._id}
+                          aria-disabled={blocked || undefined}
                           className="dish-card-anim cart-dish-card"
                           onClick={() => (inCart ? removeFromCart(dish._id) : addToCart(dish))}
                           style={{
@@ -1967,7 +1993,8 @@ export default function SelectionCart() {
                             display: 'flex',
                             flexDirection: 'column',
                             boxShadow: 'none',
-                            cursor: 'pointer',
+                            cursor: blocked ? 'not-allowed' : 'pointer',
+                            opacity: blocked ? 0.5 : 1,
                             position: 'relative',
                             transition: 'all 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
                           }}
@@ -1979,13 +2006,13 @@ export default function SelectionCart() {
                           }}
                         >
                           {/* Image Box */}
-                          <div className="cart-dish-card-img-wrap" style={{ height: '140px', position: 'relative', backgroundColor: '#f5eee3' }}>
+                          <div className="cart-dish-card-img-wrap" style={{ aspectRatio: '16 / 10', position: 'relative', backgroundColor: '#f5eee3' }}>
                             <img
-                              src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                              src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                               alt={dish.name}
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               onError={(e) => {
-                                e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                                e.target.src = '/assets/dish-placeholder.svg';
                               }}
                             />
 
@@ -2032,6 +2059,40 @@ export default function SelectionCart() {
                               <Eye size={14} color="#2e3b12" style={{ display: 'block', flexShrink: 0 }} />
                             </button>
 
+                            {/* Save to Favourites */}
+                            <button
+                              type="button"
+                              aria-label={favouriteIds.has(dish._id) ? 'Remove from Favourites' : 'Save to Favourites'}
+                              title={favouriteIds.has(dish._id) ? 'Remove from Favourites' : 'Save to Favourites'}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavMutation.mutate({ dishId: dish._id, exists: favouriteIds.has(dish._id) });
+                              }}
+                              style={{
+                                position: 'absolute',
+                                top: '8px',
+                                left: '42px',
+                                width: '28px',
+                                height: '28px',
+                                padding: 0,
+                                borderRadius: '50%',
+                                backgroundColor: 'rgba(255, 255, 255, 0.96)',
+                                border: '1px solid #ece7de',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                zIndex: 2,
+                              }}
+                            >
+                              <Heart
+                                size={14}
+                                color={favouriteIds.has(dish._id) ? '#c0392b' : '#2e3b12'}
+                                fill={favouriteIds.has(dish._id) ? '#c0392b' : 'none'}
+                                style={{ display: 'block' }}
+                              />
+                            </button>
+
                             {/* Selection Checkmark Indicator (Top Right) */}
                             <div
                               className={`cart-dish-check-btn ${inCart ? 'animate-pop-check' : ''}`}
@@ -2057,7 +2118,7 @@ export default function SelectionCart() {
                                 boxSizing: 'border-box',
                                 zIndex: 2,
                               }}
-                              title={inCart ? 'Selected in box (click to remove)' : 'Click card to pack into box'}
+                              title={inCart ? 'Added to your menu (click to remove)' : 'Click to add to your menu'}
                             >
                               {inCart ? (
                                 <Check size={14} color="#ffffff" strokeWidth={3} style={{ display: 'block', flexShrink: 0 }} />
@@ -2082,13 +2143,13 @@ export default function SelectionCart() {
                                   fontWeight: 600,
                                 }}
                               >
-                                Time-Intensive (Max 2)
+                                Extra Prep Time
                               </span>
                             )}
                           </div>
 
                           {/* Card Content */}
-                          <div className="cart-dish-card-body" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                          <div className="cart-dish-card-body" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                             <div
                               style={{
                                 display: 'flex',
@@ -2135,7 +2196,7 @@ export default function SelectionCart() {
                                     gap: '3px',
                                   }}
                                 >
-                                  Suitable for ages 1–5
+                                  Child-friendly
                                 </span>
                               )}
                               {dishConflict && (
@@ -2216,9 +2277,7 @@ export default function SelectionCart() {
                                 borderTop: '1px solid #f2ede4',
                               }}
                             >
-                              <span style={{ fontSize: '0.68rem', color: '#594f42', fontWeight: 600 }}>
-                                2 Servings
-                              </span>
+                              <span />
 
                               <span
                                 style={{
@@ -2241,7 +2300,7 @@ export default function SelectionCart() {
           </div>
 
           {/* Right Column: "Your Selected Dishes" Selection Panel */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, maxWidth: '100%' }}>
+          <div className="split-side-sticky" style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0, maxWidth: '100%' }}>
             <div
               className="cart-your-box-panel"
               style={{
@@ -2312,7 +2371,7 @@ export default function SelectionCart() {
                     lineHeight: 1.35,
                   }}
                 >
-                  You may choose a maximum of two time-intensive dishes per visit ({timeIntensiveCount}/2 selected).
+                  Choose up to 7 dishes, including up to 2 marked Extra Prep Time ({timeIntensiveCount}/2 selected).
                 </span>
               </div>
 
@@ -2364,11 +2423,11 @@ export default function SelectionCart() {
                         >
                           <div style={{ width: '40px', height: '40px', borderRadius: '4px', overflow: 'hidden', flexShrink: 0 }}>
                             <img
-                              src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                              src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                               alt={dish.name}
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               onError={(e) => {
-                                e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                                e.target.src = '/assets/dish-placeholder.svg';
                               }}
                             />
                           </div>
@@ -2402,7 +2461,7 @@ export default function SelectionCart() {
                                     padding: '0 4px',
                                   }}
                                 >
-                                  Ages 1–5
+                                  Child-friendly
                                 </span>
                               )}
                               {conflicts && (
@@ -2440,7 +2499,7 @@ export default function SelectionCart() {
                               cursor: 'pointer',
                               padding: '2px 5px',
                             }}
-                            title="Remove from box"
+                            title="Remove from Menu"
                           >
                             &times;
                           </button>
@@ -2486,7 +2545,7 @@ export default function SelectionCart() {
                   boxShadow: 'none',
                 }}
               >
-                <span>{activeStep === 1 ? 'Select Dishes \u2192' : 'Continue to Review Menu Plan \u2192'}</span>
+                <span>{activeStep === 1 ? 'Select Dishes \u2192' : 'Review My Menu \u2192'}</span>
               </button>
             </div>
           </div>
@@ -2581,7 +2640,7 @@ export default function SelectionCart() {
                       flexShrink: 0,
                     }}
                   >
-                    Suitable for ages 1–5
+                    Child-friendly
                   </span>
                 )}
               </div>
@@ -2624,11 +2683,11 @@ export default function SelectionCart() {
                 }}
               >
                 <img
-                  src={viewingDish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                  src={viewingDish.photoUrl || '/assets/dish-placeholder.svg'}
                   alt={viewingDish.name}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   onError={(e) => {
-                    e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                    e.target.src = '/assets/dish-placeholder.svg';
                   }}
                 />
                 {viewingDish.isTimeIntensive && (
@@ -2645,7 +2704,7 @@ export default function SelectionCart() {
                       fontWeight: 600,
                     }}
                   >
-                    Time-Intensive (Max 2)
+                    Extra Prep Time
                   </span>
                 )}
               </div>
@@ -2718,7 +2777,7 @@ export default function SelectionCart() {
                       {d}
                     </span>
                   ))}
-                  {viewingDish.spiceLevel && (
+                  {viewingDish.spiceLevel && viewingDish.spiceLevel !== 'none' && (
                     <span
                       style={{
                         fontSize: '0.68rem',
@@ -2733,21 +2792,6 @@ export default function SelectionCart() {
                       Spice: {viewingDish.spiceLevel}
                     </span>
                   )}
-                  <span
-                    style={{
-                      fontSize: '0.68rem',
-                      padding: '2px 8px',
-                      borderRadius: '3px',
-                      backgroundColor: '#fbf9f5',
-                      border: '1px solid #ede8df',
-                      color: '#57534e',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    2 Servings
-                  </span>
                 </div>
               </div>
 
@@ -2798,50 +2842,9 @@ export default function SelectionCart() {
                 )}
               </div>
 
-              {/* Section 5: Ingredients Table */}
-              {Array.isArray(viewingDish.ingredients) && viewingDish.ingredients.length > 0 && (
-                <div>
-                  <h4
-                    style={{
-                      fontSize: '0.78rem',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.04em',
-                      color: 'var(--color-primary, #2e3b12)',
-                      margin: '0 0 8px',
-                      fontWeight: 700,
-                    }}
-                  >
-                    Key Fresh Ingredients
-                  </h4>
-                  <div style={{ border: '1px solid #ece7de', borderRadius: '4px', overflow: 'hidden' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.74rem' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#fbf9f5', borderBottom: '1px solid #ece7de' }}>
-                          <th style={{ textAlign: 'left', padding: '6px 10px', fontWeight: 600, color: '#716c62' }}>Ingredient</th>
-                          <th style={{ textAlign: 'right', padding: '6px 10px', fontWeight: 600, color: '#716c62' }}>Quantity</th>
-                          <th style={{ textAlign: 'left', padding: '6px 10px', fontWeight: 600, color: '#716c62' }}>Unit</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {viewingDish.ingredients.map((ing, idx) => (
-                          <tr
-                            key={idx}
-                            style={{
-                              borderBottom: idx < viewingDish.ingredients.length - 1 ? '1px solid #f2ede4' : 'none',
-                            }}
-                          >
-                            <td style={{ padding: '6px 10px', color: '#1a1814' }}>{ing.name}</td>
-                            <td style={{ padding: '6px 10px', textAlign: 'right', color: '#1a1814' }}>
-                              {ing.qtyPer2 ?? ing.quantity ?? ing.qty ?? '-'}
-                            </td>
-                            <td style={{ padding: '6px 10px', color: '#716c62' }}>{ing.unit || '-'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+              {/* Section 5: Key Ingredients (names only) + shared storage note */}
+              <KeyIngredients ingredients={viewingDish.ingredients || []} compact />
+              <p style={{ margin: 0, fontSize: '0.74rem', color: '#716c62', lineHeight: 1.5 }}>{STORAGE_MESSAGE}</p>
             </div>
 
             {/* Modal Footer Actions */}
@@ -2888,7 +2891,7 @@ export default function SelectionCart() {
                 ) : (
                   <>
                     <span>+</span>
-                    <span>Add to Menu Plan</span>
+                    <span>+ Add to Menu</span>
                   </>
                 )}
               </button>

@@ -1,5 +1,5 @@
 module.exports = ({ client, visit }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -10,10 +10,10 @@ module.exports = ({ client, visit }) => {
     recipient: client?._id || visit.userId,
     recipientRole: 'client',
     type: 'order_cancelled',
-    title: 'Box Order Cancelled',
+    title: 'Menu Cancelled',
     previewDate: visitDateFormatted,
     previewTime: '',
-    message: `Your dining box scheduled for ${visitDateFormatted} has been cancelled.${visit.cancellationReason ? ` Reason: "${visit.cancellationReason}"` : ''}`,
+    message: `Your menu for ${visitDateFormatted} has been cancelled.${visit.cancellationReason ? ` Reason: "${visit.cancellationReason}"` : ''}`,
     link: `/history?visitId=${visit._id}`,
     data: {
       visitId: visit._id,

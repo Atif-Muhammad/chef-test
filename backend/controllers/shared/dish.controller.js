@@ -38,7 +38,8 @@ exports.getDishes = async (req, res, next) => {
     }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    // Up to 500 per page so the client catalogue and menu planner can show the whole published menu
+    const limitNum = Math.min(500, Math.max(1, parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
 
     const [dishes, total] = await Promise.all([

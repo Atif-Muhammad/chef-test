@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../config/shared/api';
 import {
@@ -17,6 +17,9 @@ export default function ForgotPassword() {
   // Steps: 'email' (send code to a registered address) -> 'code' (verify, then go to /reset-password)
   const [step, setStep] = useState('email');
   const [code, setCode] = useState('');
+  // Without SMTP on the server, reset codes can't be emailed: show how to get help instead of the form
+  const configQuery = useQuery({ queryKey: ['/auth/config'], staleTime: Infinity });
+  const emailEnabled = configQuery.data?.emailVerification !== false;
   const forgotMutation = useMutation({
     mutationFn: (body) => api.post('/auth/forgot-password', body),
   });
@@ -291,6 +294,28 @@ export default function ForgotPassword() {
             </div>
           )}
 
+            {!emailEnabled ? (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  backgroundColor: '#faf7f1',
+                  border: '1px solid #ece7de',
+                  borderRadius: '8px',
+                  fontSize: '0.8rem',
+                  color: '#3a342b',
+                  lineHeight: 1.5,
+                  marginBottom: '16px',
+                }}
+              >
+                Password reset by email isn't available yet. Please contact Chef Missy and she'll help you regain
+                access to your account.
+                <div style={{ marginTop: '10px' }}>
+                  <Link to="/login" style={{ color: '#36441c', fontWeight: 600 }}>
+                    &larr; Back to Log In
+                  </Link>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleSubmit}>
               {step === 'email' ? (
               <>
@@ -445,6 +470,7 @@ export default function ForgotPassword() {
                 <span>&larr; Back to Log In</span>
               </Link>
             </form>
+            )}
 
           
         </div>

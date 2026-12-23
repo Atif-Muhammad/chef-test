@@ -4,19 +4,19 @@ import LegalPage from '../../components/shared/LegalPage';
 const sections = [
   {
     heading: 'Information we collect',
-    paragraphs: ['When you create an account and plan visits, we collect only what we need to cook for you safely:'],
+    paragraphs: ['When you create an account and plan bookings, we collect only what we need to cook for you safely:'],
     list: [
       'Account details: your name, email address and a securely hashed password (we never store your password in plain text).',
-      'Contact and visit details: phone number, address or location, visit dates, arrival windows and the number of adults and children (including children’s ages) in your household.',
+      'Contact and booking details: phone number, address or location, preferred dates, time slots and the number of adults and children (including children’s ages) in your household.',
       'Food and health information: allergies, dietary preferences, disliked ingredients and special requests.',
-      'Activity in the app: dishes you select or favourite, your visit history, shopping lists and in-app notifications.',
+      'Activity in the app: dishes you select or favourite, your booking history, shopping lists and in-app notifications.',
     ],
   },
   {
     heading: 'How we use your information',
     list: [
-      'To plan, prepare and deliver your meals, and to check selected dishes against your allergies.',
-      'To send you service emails: email verification and password reset codes, order confirmations, visit reminders, status updates and shared shopping lists.',
+      'To plan your menu, prepare your meals and check selected dishes against your allergies.',
+      'To send you service emails: email verification and password reset codes, order confirmations, booking reminders, status updates and shared shopping lists.',
       'To keep your account secure, including detecting abuse and preventing unauthorised access.',
     ],
     paragraphs: ['We do not use your information for advertising and we do not sell it to anyone.'],
@@ -36,7 +36,7 @@ const sections = [
   {
     heading: 'Sharing with service providers',
     paragraphs: [
-      'We rely on trusted providers to run the service, such as our hosting, database and email delivery providers. They process data only on our instructions and only as needed to provide the service.',
+      'We rely on trusted providers to run the service, such as our hosting, database and email providers. They process data only on our instructions and only as needed to provide the service.',
       'We may also disclose information if required by law.',
     ],
   },

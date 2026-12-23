@@ -11,7 +11,6 @@ import {
   Calendar,
   MapPin,
   Mail,
-  Phone,
   User,
   Shield,
   Leaf,
@@ -68,7 +67,7 @@ export default function ClientDetail() {
 
   // Section 2: Favourites
 
-  // Section 3: Recent Orders / Visits
+  // Section 3: Recent Bookings
 
   // Tabs state for mobile view: 'appointments' | 'dietary' | 'favourites'
   const [activeTab, setActiveTab] = useState('appointments');
@@ -125,6 +124,21 @@ export default function ClientDetail() {
   const latestVisit = profileQuery.data?.latestVisit || null;
   const profileLoading = profileQuery.isLoading;
 
+  // Private Chef Notes (admin only; never shown to the family)
+  const [privateNotes, setPrivateNotes] = useState('');
+  const [notesSaved, setNotesSaved] = useState(false);
+  useEffect(() => {
+    if (client) setPrivateNotes(client.chefPrivateNotes || '');
+  }, [client?._id, client?.chefPrivateNotes]);
+  const saveNotesMutation = useMutation({
+    mutationFn: (notes) => api.put(`/admin/clients/${id}/private-notes`, { chefPrivateNotes: notes }),
+    onSuccess: () => {
+      setNotesSaved(true);
+      setTimeout(() => setNotesSaved(false), 2000);
+      queryClient.invalidateQueries({ queryKey: [`/admin/clients/${id}/profile`] });
+    },
+  });
+
   // 2. Favorite Dishes
   const favouritesQuery = useQuery({
     queryKey: [`/admin/clients/${id}/favourites`],
@@ -137,7 +151,7 @@ export default function ClientDetail() {
   const favourites = favouritesQuery.data?.favourites || favouritesQuery.data?.client?.favouriteDishes || [];
   const favouritesLoading = favouritesQuery.isLoading;
 
-  // 3. Recent Orders / Visits (debounced date filters only reload this section)
+  // 3. Recent Bookings (debounced date filters only reload this section)
   const [visitParams, setVisitParams] = useState({});
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -252,7 +266,7 @@ export default function ClientDetail() {
       await visitStatusMutation.mutateAsync({ visitId: statusModal.visit._id, payload });
       setStatusModal((prev) => ({ ...prev, open: false, submitting: false }));
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update visit status');
+      alert(err.response?.data?.message || 'Failed to update booking status');
       setStatusModal((prev) => ({ ...prev, submitting: false }));
     }
   };
@@ -292,7 +306,7 @@ export default function ClientDetail() {
   // Table columns for full-width Dining Appointments section (Max 3 columns with KebabMenu)
   const appointmentColumns = [
     {
-      header: 'Visit & Timing',
+      header: 'Date & Time',
       accessor: 'visitDate',
       width: '180px',
       render: (v) => {
@@ -688,12 +702,6 @@ export default function ClientDetail() {
                     </span>
                   </div>
                 )}
-                {client.phone && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Phone size={12} color="#8c857b" style={{ flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{client.phone}</span>
-                  </div>
-                )}
                 {client.location && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <MapPin size={12} color="#8c857b" style={{ flexShrink: 0 }} />
@@ -729,7 +737,7 @@ export default function ClientDetail() {
           </div>
           <div style={{ backgroundColor: '#ffffff', border: '1px solid #ede8df', borderRadius: '4px', padding: '6px 4px' }}>
             <span style={{ fontSize: '0.62rem', color: '#8c857b', display: 'block', marginBottom: '2px' }}>
-              Total Visits
+              Total Bookings
             </span>
             <strong style={{ fontSize: '0.76rem', color: 'var(--color-primary, #2e3b12)', fontWeight: 700, display: 'block' }}>
               {totalVisits}
@@ -737,7 +745,7 @@ export default function ClientDetail() {
           </div>
           <div style={{ backgroundColor: '#ffffff', border: '1px solid #ede8df', borderRadius: '4px', padding: '6px 4px' }}>
             <span style={{ fontSize: '0.62rem', color: '#8c857b', display: 'block', marginBottom: '2px' }}>
-              Last Visit
+              Last Booking
             </span>
             <strong style={{ fontSize: '0.72rem', color: '#1a1814', fontWeight: 700, display: 'block' }}>
               {lastOrderDate}
@@ -969,7 +977,7 @@ export default function ClientDetail() {
               fontFamily: 'var(--font-heading, serif)',
             }}
           >
-            Additional Notes
+            Family Preferences &amp; Requests
           </h3>
         </div>
 
@@ -979,7 +987,7 @@ export default function ClientDetail() {
           </p>
         ) : (
           <p style={{ fontSize: '0.74rem', color: '#8c857b', fontStyle: 'italic', margin: '0 0 8px' }}>
-            No special client preparation notes recorded.
+            No ongoing preferences or requests from the family.
           </p>
         )}
 
@@ -1007,6 +1015,46 @@ export default function ClientDetail() {
             </div>
           </div>
         )}
+        {/* Private Chef Notes: admin only */}
+        <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #f2ede4' }}>
+          <label htmlFor="chef-private-notes" style={{ fontSize: '0.7rem', fontWeight: 700, color: '#2e3b12', display: 'block', marginBottom: '2px' }}>
+            Private Chef Notes
+          </label>
+          <span style={{ fontSize: '0.64rem', color: '#8c857b', display: 'block', marginBottom: '6px' }}>
+            Only you can see this. Never shown to the family, in emails or shopping lists.
+          </span>
+          <textarea
+            id="chef-private-notes"
+            rows={4}
+            maxLength={5000}
+            value={privateNotes}
+            onChange={(e) => setPrivateNotes(e.target.value)}
+            placeholder="e.g. Kitchen has no oven; children prefer steamed vegetables; parking in visitor bay B."
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '8px 10px',
+              borderRadius: '4px',
+              border: '1px solid #ece7de',
+              fontSize: '0.74rem',
+              fontFamily: 'inherit',
+              resize: 'vertical',
+            }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={saveNotesMutation.isPending || privateNotes === (client.chefPrivateNotes || '')}
+              onClick={() => saveNotesMutation.mutate(privateNotes)}
+              style={{ height: '28px', boxShadow: 'none' }}
+            >
+              {saveNotesMutation.isPending ? 'Saving...' : 'Save Notes'}
+            </Button>
+            {notesSaved && <span style={{ fontSize: '0.68rem', color: '#15803d' }}>Saved</span>}
+            {saveNotesMutation.isError && <span style={{ fontSize: '0.68rem', color: '#b91c1c' }}>Could not save. Please try again.</span>}
+          </div>
+        </div>
       </Card>
     );
   };
@@ -1097,11 +1145,11 @@ export default function ClientDetail() {
                     }}
                   >
                     <img
-                      src={dish.photoUrl || '/assets/dishes/lemon-herb-salmon.png'}
+                      src={dish.photoUrl || '/assets/dish-placeholder.svg'}
                       alt={dish.name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={(e) => {
-                        e.target.src = '/assets/dishes/lemon-herb-salmon.png';
+                        e.target.src = '/assets/dish-placeholder.svg';
                       }}
                     />
                   </div>
@@ -1160,7 +1208,7 @@ export default function ClientDetail() {
     );
   };
 
-  // 6. Recent Orders / Visits Card (FULL WIDTH at bottom!)
+  // 6. Recent Bookings Card (FULL WIDTH at bottom!)
   const renderRecentOrdersCard = () => {
     return (
       <Card
@@ -1181,7 +1229,7 @@ export default function ClientDetail() {
                 fontFamily: 'var(--font-heading, serif)',
               }}
             >
-              Recent Orders / Visits
+              Recent Bookings
             </h3>
           </div>
           <Link
@@ -1373,7 +1421,7 @@ export default function ClientDetail() {
           - Desktop (>= 1024px):
             - Row 1: Client Information (Left) | Allergy Profile (Right)
             - Row 2: Dietary Preferences & Additional Notes (Left) | Favorite Dishes (Right)
-            - Row 3: FULL WIDTH Recent Orders / Visits (Bottom)
+            - Row 3: FULL WIDTH Recent Bookings (Bottom)
           - Mobile / Tablet (< 1024px): Classic Tab-based Layout
       */}
       {!isMobile ? (
@@ -1395,7 +1443,7 @@ export default function ClientDetail() {
             {renderFavoriteDishesCard()}
           </div>
 
-          {/* Row 3: FULL-WIDTH Recent Orders / Visits at Bottom */}
+          {/* Row 3: FULL-WIDTH Recent Bookings at Bottom */}
           <div>
             {renderRecentOrdersCard()}
           </div>
@@ -1647,7 +1695,7 @@ export default function ClientDetail() {
             statusModal.targetStatus === 'confirmed'
               ? 'Confirm Appointment & Arrival Window'
               : statusModal.targetStatus === 'ready'
-              ? 'Mark Order Ready for Pickup / Dispatch'
+              ? 'Mark Meals as Prepared'
               : 'Decline Appointment'
           }
           maxWidth="480px"
@@ -1803,7 +1851,7 @@ export default function ClientDetail() {
             {statusModal.targetStatus === 'ready' && (
               <>
                 <div style={{ backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '4px', padding: '10px 12px', fontSize: '0.74rem', color: '#5b21b6', lineHeight: 1.4 }}>
-                  <strong>Box Order Ready:</strong> Marking this order as <strong>Ready</strong> will send an automated email notification to the client stating their meal box has been prepared and is ready for pickup or outbound dispatch.
+                  <strong>Meals Prepared:</strong> Marking this menu as <strong>Prepared</strong> sends the client a notification (and an email, if email is set up) that their meals have been prepared.
                 </div>
                 <div>
                   <label style={{ fontSize: '0.72rem', fontWeight: 600, display: 'block', marginBottom: '3px', color: '#1e1b16' }}>
@@ -1813,7 +1861,7 @@ export default function ClientDetail() {
                     rows="3"
                     value={statusModal.chefNotes}
                     onChange={(e) => setStatusModal({ ...statusModal, chefNotes: e.target.value })}
-                    placeholder="e.g. Freshly packed in insulated thermal box. Ready for pickup at kitchen desk..."
+                    placeholder="e.g. Pasta and sauce packed separately. Reheat gently."
                     style={{
                       width: '100%',
                       padding: '6px 8px',

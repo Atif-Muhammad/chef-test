@@ -388,7 +388,7 @@ export function UsersIcon({ size = 16, color = '#2e3b12', style = {}, className 
   );
 }
 
-// Kids / Child Icon (Ages 1-5)
+// Kids / child-friendly icon
 export function ChildIcon({ size = 16, color = '#c49e5d', style = {}, className = '' }) {
   return (
     <svg

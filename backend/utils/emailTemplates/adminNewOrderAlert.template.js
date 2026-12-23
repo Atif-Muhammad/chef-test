@@ -1,7 +1,7 @@
 const env = require('../../config/env');
 
 module.exports = ({ client, visit, dishes }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-US', {
+  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -12,12 +12,12 @@ module.exports = ({ client, visit, dishes }) => {
   const message = `
 Chef Missy,
 
-A new meal box order has been submitted by ${client?.name || 'a client'} (${client?.email || 'N/A'}).
+A new menu has been submitted by ${client?.name || 'a client'} (${client?.email || 'N/A'}).
 
 Order Summary:
 - Scheduled Date: ${visitDateFormatted}
-- Window: ${visit.arrivalWindow || 'Unspecified'}
-- Portions: ${visit.guests || 2}
+- Time slot: ${visit.arrivalWindow || 'Unspecified'}
+- Servings: ${visit.guests || 2}
 - Total Dishes: ${(dishes || visit.dishes || []).length}
 
 Review this request and confirm the appointment:
