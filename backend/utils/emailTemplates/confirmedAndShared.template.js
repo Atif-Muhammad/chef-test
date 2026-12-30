@@ -29,7 +29,7 @@ ${shopping}
 ${formatGroupedList(shoppingList || [])}
 
 View your menu and shopping list anytime:
-${env.CLIENT_URL}/visits/${visit._id}
+${env.CLIENT_URL}/visits/${visit._id}#shopping-list
 
 Warm regards,
 Private Chef Missy

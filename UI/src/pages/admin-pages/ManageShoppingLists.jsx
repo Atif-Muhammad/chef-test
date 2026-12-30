@@ -5,7 +5,7 @@ import { Clock, Layers, SlidersHorizontal, Eye, Copy, ArrowLeft, ClipboardList }
 import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
 import { showAlert } from '../../utils/dialogs';
-import { servingsSummary, servingsText } from '../../utils/shopping';
+import { HOME_TITLE, servingsSummary, servingsText } from '../../utils/shopping';
 import Button from '../../components/shared/Button';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
@@ -25,7 +25,6 @@ import {
   CalendarIcon,
   UsersIcon,
   SparkleIcon,
-  PhoneIcon,
   EditIcon,
 } from '../../components/shared/Icons';
 import {
@@ -527,7 +526,7 @@ export default function ManageShoppingLists() {
               options={[
                 { value: 'All', label: 'All Statuses' },
                 { value: 'confirmed', label: 'Confirmed' },
-                { value: 'pending', label: 'Pending Review' },
+                { value: 'pending', label: 'Pending Approval' },
                 { value: 'completed', label: 'Completed' },
               ]}
               style={{ width: '100%' }}
@@ -1017,7 +1016,7 @@ export default function ManageShoppingLists() {
                         Ingredient
                       </th>
                       <th style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 600, color: '#4a453e', width: '110px' }}>
-                        Category
+                        Group
                       </th>
                       <th style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 600, color: '#4a453e', width: '90px' }}>
                         Consolidated
@@ -1043,10 +1042,10 @@ export default function ManageShoppingLists() {
                           {item.name}
                         </td>
                         <td style={{ padding: '6px 10px', color: '#716c62', fontSize: '0.67rem' }}>
-                          {item.category || 'Produce'}
+                          {item.isPantry ? HOME_TITLE : item.group}
                         </td>
                         <td style={{ padding: '6px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>
-                          {Math.round(item.quantity * 10) / 10}
+                          {Math.round(item.quantity * 10) / 10 || ''}
                         </td>
                         <td style={{ padding: '6px 10px', color: '#716c62' }}>
                           <code>{item.unit}</code>

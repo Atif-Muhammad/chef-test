@@ -1,4 +1,4 @@
-const { classifyIngredient, isNotBought, DEFAULT_GROUP } = require('./shoppingGroups');
+const { classifyIngredient, isNotBought, DEFAULT_GROUP, NAMES_ONLY_GROUP } = require('./shoppingGroups');
 
 /**
  * Normalizes an ingredient name using master ingredients, their configured aliases,
@@ -11,7 +11,9 @@ function resolveCanonicalName(rawName, masterIngredients = []) {
 /** Canonical name plus the matching master ingredient (if any). */
 function resolveMaster(rawName, masterIngredients = []) {
   if (!rawName) return { name: '', master: null };
-  const clean = rawName.trim().toLowerCase();
+  const full = rawName.trim().toLowerCase();
+  // "Granulated sugar for caramel" and "... for filling" are one thing to buy: granulated sugar
+  const clean = full.match(/^([^(]+?),?\s+(?:for\s.+|to serve)$/)?.[1] || full;
 
   // 1. Direct match or alias match against Master Ingredients
   if (Array.isArray(masterIngredients) && masterIngredients.length > 0) {
@@ -21,6 +23,9 @@ function resolveMaster(rawName, masterIngredients = []) {
     for (const mi of masterIngredients) {
       if (Array.isArray(mi.aliases) && mi.aliases.some((a) => a.toLowerCase() === clean)) return { name: mi.name, master: mi };
     }
+    // Only the full wording is listed: keep its settings, under the plain name
+    const byFull = clean !== full && masterIngredients.find((mi) => mi.name.toLowerCase() === full);
+    if (byFull) return { name: clean, master: byFull };
   }
 
   // 2. Singularization heuristics for common kitchen ingredients
@@ -88,7 +93,7 @@ function parseUnit(rawUnit) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Rounding (only the final shopping amount is rounded, always up so there is enough)
+// Rounding (only the final amount to buy is rounded, always up so there is enough; `need` keeps the exact total)
 // ---------------------------------------------------------------------------------------------
 
 const ceilTo = (x, step) => Math.ceil(x / step - 1e-9) * step;
@@ -101,6 +106,12 @@ function roundMetric(amount, small, big) {
   if (amount >= 10) return { quantity: ceilTo(amount, 5), unit: small };
   return { quantity: Math.max(1, Math.ceil(amount - 1e-9)), unit: small };
 }
+
+// The same amounts without rounding: what the recipes need
+const exactMetric = (amount, small, big) =>
+  amount >= 1000 ? { quantity: Number((amount / 1000).toFixed(3)), unit: big } : { quantity: tidy(amount), unit: small };
+const exactSpoons = (ml) => (ml >= 15 ? { quantity: tidy(ml / 15), unit: 'tbsp' } : { quantity: tidy(ml / 5), unit: 'tsp' });
+const asText = ({ quantity, unit }) => `${quantity} ${unit}`;
 
 function roundSpoons(ml) {
   if (ml >= 15) return { quantity: tidy(ceilTo(ml / 15, 0.5)), unit: 'tbsp' };
@@ -127,8 +138,9 @@ function packBracket(master) {
 /**
  * Turns the combined total of one ingredient into its shopping line:
  * converts to the master's shopping unit when one is set, otherwise rounds the metric amount.
+ * With `exact` (Check at Home, seasonings, sauces) nothing is rounded, as these aren't bought by the gram.
  */
-function finalizeLine(entry) {
+function finalizeLine(entry, exact) {
   const { master } = entry;
   const shoppingUnit = master?.shoppingUnit || '';
   const wpu = Number(master?.weightPerUnit) || 0;
@@ -146,23 +158,26 @@ function finalizeLine(entry) {
     const n = Math.max(1, Math.ceil(measured / wpu - 0.05));
     const unitWord = measureFam === 'volume' ? 'ml' : 'g';
     const packInfo = shoppingUnit === 'pcs' ? `≈${tidy(n * wpu)} ${unitWord}` : packBracket(master);
-    lines.push({ quantity: n, unit: shoppingUnit, packInfo });
+    lines.push({ quantity: n, unit: shoppingUnit, packInfo, need: asText(measureFam === 'volume' ? exactMetric(measured, 'ml', 'l') : exactMetric(measured, 'g', 'kg')) });
     entry[measureFam] = 0;
   }
 
-  if (entry.mass > 0) lines.push(roundMetric(entry.mass, 'g', 'kg'));
+  const push = (need, rounded) => lines.push({ ...(exact ? need : rounded), need: asText(need) });
+  if (entry.mass > 0) push(exactMetric(entry.mass, 'g', 'kg'), roundMetric(entry.mass, 'g', 'kg'));
   if (entry.volume > 0) {
-    lines.push(entry.spoonOnly && entry.volume <= SPOON_LIMIT_ML ? roundSpoons(entry.volume) : roundMetric(entry.volume, 'ml', 'l'));
+    if (entry.spoonOnly && entry.volume <= SPOON_LIMIT_ML) push(exactSpoons(entry.volume), roundSpoons(entry.volume));
+    else push(exactMetric(entry.volume, 'ml', 'l'), roundMetric(entry.volume, 'ml', 'l'));
   }
   if (entry.count > 0) {
-    lines.push({ quantity: Math.ceil(entry.count - 1e-9), unit: shoppingUnit === 'pcs' || !shoppingUnit ? 'pcs' : shoppingUnit });
+    const unit = shoppingUnit || 'pcs';
+    lines.push({ quantity: Math.ceil(entry.count - 1e-9), unit, packInfo: entry.eggSize, need: asText({ quantity: tidy(entry.count), unit }) });
   }
   for (const [word, qty] of Object.entries(entry.words)) {
-    if (qty > 0) lines.push({ quantity: tidy(Math.max(0.5, ceilTo(qty, 0.5))), unit: word });
+    if (qty > 0) push({ quantity: tidy(qty), unit: word }, { quantity: tidy(Math.max(0.5, ceilTo(qty, 0.5))), unit: word });
   }
   if (!lines.length) lines.push({ quantity: 0, unit: 'as needed' });
 
-  return lines.map((l) => ({ packInfo: '', ...l }));
+  return lines.map((l) => ({ packInfo: '', need: '', ...l }));
 }
 
 /**
@@ -196,6 +211,7 @@ function buildShoppingList(dishes, masterIngredients = []) {
           count: 0,
           words: {},
           spoonOnly: true,
+          eggSize: '',
         });
       }
       const entry = byIngredient.get(key);
@@ -207,7 +223,11 @@ function buildShoppingList(dishes, masterIngredients = []) {
       else if (unit.family === 'volume') {
         entry.volume += scaled * unit.factor;
         if (!unit.spoon) entry.spoonOnly = false;
-      } else if (unit.family === 'count') entry.count += scaled;
+      } else if (unit.family === 'count') {
+        entry.count += scaled;
+        // "1 medium" egg: the size matters in the shop
+        if (/\begg\b/i.test(name) && /^(small|medium|large)$/i.test(ing.unit || '')) entry.eggSize = ing.unit.toLowerCase();
+      }
       else if (unit.family === 'word') entry.words[unit.word] = (entry.words[unit.word] || 0) + scaled;
       // unmeasured ("to taste"): listed, nothing to add
     }
@@ -216,12 +236,13 @@ function buildShoppingList(dishes, masterIngredients = []) {
   const result = [];
   for (const entry of byIngredient.values()) {
     const { group, isPantry } = classifyIngredient(entry.name, entry.master);
-    for (const line of finalizeLine(entry)) {
+    for (const line of finalizeLine(entry, isPantry || group === NAMES_ONLY_GROUP)) {
       result.push({
         name: entry.name,
         quantity: line.quantity,
         unit: line.unit,
         packInfo: line.packInfo,
+        need: line.need,
         group: group || DEFAULT_GROUP,
         isPantry,
         notes: '',

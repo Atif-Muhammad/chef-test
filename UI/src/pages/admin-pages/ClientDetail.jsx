@@ -7,7 +7,6 @@ import {
   UserX,
   UserCheck,
   AlertTriangle,
-  Package,
   Calendar,
   MapPin,
   Mail,
@@ -19,10 +18,10 @@ import {
   CheckCircle2,
   ExternalLink,
   RotateCcw,
-  Plus,
   ArrowLeft,
 } from 'lucide-react';
 import { bookingNo } from '../../utils/bookingNumber';
+import { SLOT_TIMES, slotOf } from '../../utils/bookingWindow';
 import api from '../../config/shared/api';
 import { showAlert } from '../../utils/dialogs';
 import { servingsSummary, servingsText } from '../../utils/shopping';
@@ -75,17 +74,15 @@ export default function ClientDetail() {
   // Tabs state for mobile view: 'appointments' | 'dietary' | 'favourites'
   const [activeTab, setActiveTab] = useState('appointments');
 
-  // From-To date filters for Recent Orders section
-  const [startDate, setStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 5);
-    return toDateInputValue(d);
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    return toDateInputValue(d);
-  });
+  // Opens a section: its tab on small screens, scrolls to it on desktop
+  const showSection = (section) => {
+    setActiveTab(section);
+    setTimeout(() => document.getElementById(`client-${section}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
+
+  // From-To date filters for Booking History (all bookings by default)
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   // User Termination / Status Modal state
   const [statusActionModal, setStatusActionModal] = useState({
@@ -100,8 +97,8 @@ export default function ClientDetail() {
     visit: null,
     targetStatus: 'confirmed',
     confirmedDate: '',
-    startTime: '16:00',
-    endTime: '17:00',
+    startTime: '',
+    endTime: '',
     chefNotes: '',
     cancellationReason: '',
     submitting: false,
@@ -215,9 +212,7 @@ export default function ClientDetail() {
   };
 
   const openStatusModal = (visit, targetStatus) => {
-    const isAfternoon = (visit.arrivalWindow || '').toLowerCase().includes('afternoon');
-    let sTime = isAfternoon ? '13:00' : '09:00';
-    let eTime = isAfternoon ? '17:00' : '13:00';
+    let [sTime, eTime] = SLOT_TIMES[slotOf(visit.arrivalWindow)];
 
     if (visit.arrivalWindow && /\d/.test(visit.arrivalWindow)) {
       const parts = visit.arrivalWindow.split(/-|–/);
@@ -251,7 +246,7 @@ export default function ClientDetail() {
       const formattedWindow =
         statusModal.startTime && statusModal.endTime
           ? `${convert24To12(statusModal.startTime)} – ${convert24To12(statusModal.endTime)}`
-          : statusModal.visit.arrivalWindow || '4:00 PM – 5:00 PM';
+          : statusModal.visit.arrivalWindow || 'Morning';
 
       const payload = {
         status: statusModal.targetStatus,
@@ -458,6 +453,11 @@ export default function ClientDetail() {
         const isConfirmed = v.status === 'confirmed';
         const items = [
           {
+            label: 'View Booking',
+            icon: <Calendar size={13} />,
+            to: `/admin/selections?visitId=${v._id}`,
+          },
+          {
             label: 'Shopping List',
             icon: <ClipboardIcon size={13} color="#2e3b12" />,
             to: `/admin/shopping-list/${v._id}`,
@@ -465,7 +465,7 @@ export default function ClientDetail() {
         ];
         if (isPending) {
           items.push({
-            label: 'Confirm Appointment',
+            label: 'Confirm Only',
             icon: <CheckCircleIcon size={13} color="#15803d" />,
             onClick: () => openStatusModal(v, 'confirmed'),
           });
@@ -473,7 +473,7 @@ export default function ClientDetail() {
         if (isConfirmed) {
           items.push({
             label: 'Mark as Ready',
-            icon: <Package size={13} color="#6d28d9" />,
+            icon: <CheckCircleIcon size={13} color="#6d28d9" />,
             onClick: () => openStatusModal(v, 'ready'),
           });
         }
@@ -481,7 +481,7 @@ export default function ClientDetail() {
           items.push({
             label: 'Cancel Reservation',
             icon: <AlertTriangle size={13} color="#dc2626" />,
-            danger: true,
+            variant: 'danger',
             onClick: () => openStatusModal(v, 'cancelled'),
           });
         }
@@ -688,7 +688,7 @@ export default function ClientDetail() {
                     gap: '3px',
                   }}
                 >
-                  {isTerminated ? 'Terminated' : 'Active'}
+                  {isTerminated ? 'Deactivated' : 'Active'}
                 </span>
               </div>
 
@@ -704,11 +704,18 @@ export default function ClientDetail() {
                 {client.location && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <MapPin size={12} color="#8c857b" style={{ flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <span>
                       {client.location}
                     </span>
                   </div>
                 )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <User size={12} color="#8c857b" style={{ flexShrink: 0 }} />
+                  <span>
+                    {client.adultsCount || 2} {client.adultsCount === 1 ? 'adult' : 'adults'}, {client.childrenCount || 0} {client.childrenCount === 1 ? 'child' : 'children'}
+                    {client.childrenCount > 0 && client.childrenAges ? ` (ages: ${client.childrenAges})` : ''}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1065,6 +1072,7 @@ export default function ClientDetail() {
     const favList = favourites || [];
     return (
       <Card
+        id="client-favourites"
         className="client-detail-card"
         style={{
           height: '100%',
@@ -1082,7 +1090,7 @@ export default function ClientDetail() {
                 fontFamily: 'var(--font-heading, serif)',
               }}
             >
-              Favorite Dishes
+              Favourites
             </h3>
           </div>
           <span
@@ -1193,7 +1201,7 @@ export default function ClientDetail() {
                             fontWeight: 600,
                           }}
                         >
-                          30+ min
+                          Extra Prep Time
                         </span>
                       )}
                     </div>
@@ -1211,6 +1219,7 @@ export default function ClientDetail() {
   const renderRecentOrdersCard = () => {
     return (
       <Card
+        id="client-appointments"
         className="client-detail-card"
         style={{
           width: '100%',
@@ -1228,24 +1237,9 @@ export default function ClientDetail() {
                 fontFamily: 'var(--font-heading, serif)',
               }}
             >
-              Recent Bookings
+              Booking History
             </h3>
           </div>
-          <Link
-            to="/admin/selections"
-            style={{
-              fontSize: '0.72rem',
-              color: 'var(--color-primary, #2e3b12)',
-              fontWeight: 600,
-              textDecoration: 'none',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            <span>View All</span>
-            <span>&rarr;</span>
-          </Link>
         </div>
 
         {/* Date Range Filter Bar */}
@@ -1370,7 +1364,7 @@ export default function ClientDetail() {
       `}</style>
 
       {/* Title Row with Action Buttons at the End (justify-between) */}
-      <div className="admin-title-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', marginBottom: '4px' }}>
+      <div className="admin-title-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: '100%', marginBottom: '4px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Link
             to="/admin/clients"
@@ -1385,31 +1379,29 @@ export default function ClientDetail() {
           </h1>
         </div>
 
-        <div className="admin-title-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {client && (
-            <button
-              type="button"
-              className={isTerminated ? 'admin-action-btn' : 'admin-action-btn-outline'}
-              onClick={() =>
-                setStatusActionModal({
-                  open: true,
-                  targetStatus: isTerminated ? 'active' : 'terminated',
-                  submitting: false,
-                })
-              }
-              title={isTerminated ? 'Allow System Access' : 'Terminate User Access'}
-              style={!isTerminated ? { borderColor: '#fecaca', color: '#b91c1c' } : {}}
-            >
-              {isTerminated ? <UserCheck size={15} /> : <UserX size={15} />}
-            </button>
+            <>
+              {!isTerminated && (
+                <Link to={`/admin/selections?newFor=${id}`} style={{ textDecoration: 'none' }}>
+                  <Button size="sm" variant="primary">New Booking</Button>
+                </Link>
+              )}
+              <Button size="sm" variant="outline" onClick={() => showSection('favourites')}>Favourites</Button>
+              <Button size="sm" variant="outline" onClick={() => showSection('appointments')}>Booking History</Button>
+              <KebabMenu
+                label="More"
+                items={[
+                  {
+                    label: isTerminated ? 'Reactivate Account' : 'Deactivate Account',
+                    icon: isTerminated ? <UserCheck size={13} /> : <UserX size={13} />,
+                    variant: isTerminated ? undefined : 'danger',
+                    onClick: () => setStatusActionModal({ open: true, targetStatus: isTerminated ? 'active' : 'terminated', submitting: false }),
+                  },
+                ]}
+              />
+            </>
           )}
-          <Link
-            to="/admin/selections"
-            className="admin-action-btn"
-            title="Create Dining Order / Appointment"
-          >
-            <Plus size={16} />
-          </Link>
         </div>
       </div>
       <p className="admin-page-subtitle">
@@ -1492,7 +1484,7 @@ export default function ClientDetail() {
                 flexShrink: 0,
               }}
             >
-              <span>Dining Appointments</span>
+              <span>Booking History</span>
               <span
                 style={{
                   fontSize: '0.62rem',
@@ -1604,7 +1596,7 @@ export default function ClientDetail() {
         <Dialog
           isOpen={statusActionModal.open}
           onClose={() => !statusActionModal.submitting && setStatusActionModal({ open: false, targetStatus: null, submitting: false })}
-          title={statusActionModal.targetStatus === 'terminated' ? 'Terminate Client Access?' : 'Reactivate Client Access?'}
+          title={statusActionModal.targetStatus === 'terminated' ? 'Deactivate Account?' : 'Reactivate Account?'}
           maxWidth="440px"
           cardStyle={{
             borderRadius: '4px',
@@ -1651,8 +1643,8 @@ export default function ClientDetail() {
                 {statusActionModal.submitting
                   ? 'Updating...'
                   : statusActionModal.targetStatus === 'terminated'
-                  ? 'Confirm Termination'
-                  : 'Confirm Reactivation'}
+                  ? 'Deactivate Account'
+                  : 'Reactivate Account'}
               </button>
             </div>
           }
@@ -1665,14 +1657,14 @@ export default function ClientDetail() {
                 <ShieldCheck size={18} color="#15803d" />
               )}
               <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1e1b16' }}>
-                {statusActionModal.targetStatus === 'terminated' ? 'Access Revocation Notice' : 'Access Restoration'}
+                {statusActionModal.targetStatus === 'terminated' ? 'The client loses access' : 'The client gets access back'}
               </span>
             </div>
 
             <p style={{ fontSize: '0.74rem', color: '#4a463e', lineHeight: 1.5, margin: 0 }}>
               {statusActionModal.targetStatus === 'terminated' ? (
                 <>
-                  Terminating <strong>{client?.name}</strong> will immediately revoke their access to the system.
+                  Deactivating <strong>{client?.name}</strong> will immediately revoke their access to the system.
                   Active portal sessions will be blocked, and all subsequent login attempts will be rejected.
                 </>
               ) : (
@@ -1692,7 +1684,7 @@ export default function ClientDetail() {
           onClose={() => setStatusModal({ ...statusModal, open: false })}
           title={
             statusModal.targetStatus === 'confirmed'
-              ? 'Confirm Appointment & Arrival Window'
+              ? 'Confirm Only'
               : statusModal.targetStatus === 'ready'
               ? 'Mark Meals as Prepared'
               : 'Cancel Reservation'
@@ -1724,7 +1716,7 @@ export default function ClientDetail() {
                 {statusModal.submitting
                   ? 'Saving...'
                   : statusModal.targetStatus === 'confirmed'
-                  ? 'Confirm & Notify'
+                  ? 'Confirm Only'
                   : statusModal.targetStatus === 'ready'
                   ? 'Mark Ready & Notify'
                   : 'Cancel & Tell Client'}
@@ -1825,7 +1817,7 @@ export default function ClientDetail() {
 
                 <div>
                   <label style={{ fontSize: '0.72rem', fontWeight: 600, display: 'block', marginBottom: '3px', color: '#1e1b16' }}>
-                    Chef Preparation Notes (optional, included in confirmation email)
+                    Booking Notes (private, never shown to the client)
                   </label>
                   <textarea
                     rows="3"
@@ -1854,7 +1846,7 @@ export default function ClientDetail() {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.72rem', fontWeight: 600, display: 'block', marginBottom: '3px', color: '#1e1b16' }}>
-                    Pickup / Dispatch Notes (optional, included in client email)
+                    Booking Notes (private, never shown to the client)
                   </label>
                   <textarea
                     rows="3"

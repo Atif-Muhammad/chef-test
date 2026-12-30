@@ -1,7 +1,7 @@
 const env = require('../../config/env');
 const { servingsSummary } = require('../servings');
 
-module.exports = ({ user, visit, updateType, request }) => {
+module.exports = ({ user, visit, updateType }) => {
   let subject = 'Private Chef Missy - Appointment Update';
   let message = '';
 
@@ -24,7 +24,6 @@ Date: ${visitDateFormatted}
 Time slot: ${visit.arrivalWindow || 'To be confirmed by Chef Missy'}
 Servings: ${servingsSummary(visit)}
 
-${visit.chefNotes ? `Notes from Chef Missy:\n"${visit.chefNotes}"\n` : ''}
 Your shopping list will be available in your account once it is ready.
 
 View your menu:
@@ -40,8 +39,7 @@ Hello ${user.name},
 
 Chef Missy has prepared your meals for ${visitDateFormatted}.
 
-${visit.chefNotes ? `Notes from Chef Missy:\n"${visit.chefNotes}"\n` : ''}
-Storage and reheating guidance will be provided for each dish. Feel free to ask Chef Missy anytime.
+Reheating instructions are on the container labels. Feel free to ask Chef Missy anytime.
 
 View your menu:
 ${env.CLIENT_URL}/visits/${visit._id}
@@ -80,20 +78,6 @@ ${hasMenu ? 'Your menu stays the same. View it here:' : 'Choose your dishes here
 ${env.CLIENT_URL}${hasMenu ? `/visits/${visit._id}` : `/cart?visitId=${visit._id}`}
 
 If this doesn't suit you, please contact Chef Missy.
-
-Warm regards,
-Private Chef Missy
-`;
-  } else if (updateType === 'dateDeclined') {
-    const asked = new Date(request.preferredDate).toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    subject = `Private Chef Missy - Your reservation stays on ${visitDateFormatted}`;
-    message = `
-Hello ${user.name},
-
-Unfortunately Chef Missy isn't available on ${asked}, so your reservation stays on ${visitDateFormatted} (${visit.arrivalWindow || 'time to be confirmed'}).
-${request.reply ? `\nNote from Chef Missy:\n"${request.reply}"\n` : ''}
-If this doesn't suit you, please contact Chef Missy or ask for another date in your account:
-${env.CLIENT_URL}${(visit.dishes || []).length ? `/visits/${visit._id}` : `/cart?visitId=${visit._id}`}
 
 Warm regards,
 Private Chef Missy

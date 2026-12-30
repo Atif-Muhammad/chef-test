@@ -10,10 +10,8 @@ const clientConfirmedAndShared = require('./clientConfirmedAndShared.template');
 const adminChangeRequest = require('./adminChangeRequest.template');
 const adminMenuChanged = require('./adminMenuChanged.template');
 const adminDietaryUpdate = require('./adminDietaryUpdate.template');
-const clientMenuUpdated = require('./clientMenuUpdated.template');
+const clientShoppingListUpdated = require('./clientShoppingListUpdated.template');
 const clientRescheduled = require('./clientRescheduled.template');
-const clientDateDeclined = require('./clientDateDeclined.template');
-const adminDateRequest = require('./adminDateRequest.template');
 const clientUpcomingReminder = require('./clientUpcomingReminder.template');
 
 module.exports = {
@@ -29,9 +27,7 @@ module.exports = {
   adminChangeRequest,
   adminMenuChanged,
   adminDietaryUpdate,
-  clientMenuUpdated,
+  clientShoppingListUpdated,
   clientRescheduled,
-  clientDateDeclined,
-  adminDateRequest,
   clientUpcomingReminder,
 };

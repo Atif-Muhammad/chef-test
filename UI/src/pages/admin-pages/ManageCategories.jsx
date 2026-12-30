@@ -9,7 +9,7 @@ import FormInput from '../../components/shared/FormInput';
 import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
 import { ManageCategoriesSkeleton } from '../../components/skeletons';
-import DataTable, { CategoryBadge } from '../../components/shared/DataTable';
+import DataTable from '../../components/shared/DataTable';
 import KebabMenu from '../../components/shared/KebabMenu';
 import { EditIcon, TrashIcon, WarningIcon, LayersIcon } from '../../components/shared/Icons';
 
@@ -95,55 +95,18 @@ export default function ManageCategories() {
       key: 'name',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-          <CategoryBadge category={row.name} />
-          <strong style={{ fontSize: '0.80rem', color: 'var(--color-text, #1e1b16)' }}>
-            {row.name}
-          </strong>
+          <strong style={{ fontSize: '0.80rem', color: 'var(--color-text, #1e1b16)' }}>{row.name}</strong>
         </div>
       ),
     },
-    {
-      header: 'Order & Identifier',
-      key: 'slug',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flexWrap: 'wrap' }}>
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '1px 5px',
-              borderRadius: '3px',
-              backgroundColor: '#f6f3eb',
-              border: '1px solid #ede8df',
-              color: '#4a453e',
-              fontSize: '0.68rem',
-              fontWeight: 700,
-            }}
-          >
-            #{row.order ?? 0}
-          </span>
-          <code
-            style={{
-              fontSize: '0.68rem',
-              backgroundColor: 'var(--color-bg, #fbf9f5)',
-              padding: '1.5px 5px',
-              borderRadius: '3px',
-              border: '1px solid var(--color-border, #ece7de)',
-              color: 'var(--color-text-muted, #716c62)',
-            }}
-          >
-            {row.slug}
-          </code>
-        </div>
-      ),
-    },
+    { header: 'Total', key: 'total', width: '80px', align: 'right', render: (row) => (row.isSum ? <strong>{row.total}</strong> : row.total) },
+    { header: 'Published', key: 'published', width: '90px', align: 'right', render: (row) => (row.isSum ? <strong>{row.published}</strong> : row.published) },
     {
       header: '',
       key: 'actions',
       width: '38px',
       align: 'right',
-      render: (row) => (
+      render: (row) => row.isSum ? null : (
         <KebabMenu
           ariaLabel={`Actions for category ${row.name}`}
           items={[
@@ -163,6 +126,9 @@ export default function ManageCategories() {
       ),
     },
   ];
+
+  const sumOf = (key) => categories.reduce((sum, c) => sum + (c[key] || 0), 0);
+  const grandTotal = { _id: 'grand-total', isSum: true, name: 'Grand total', total: sumOf('total'), published: sumOf('published') };
 
   if (loading) return <ManageCategoriesSkeleton />;
 
@@ -360,7 +326,7 @@ export default function ManageCategories() {
       {/* Modern DataTable */}
       <DataTable
         columns={columns}
-        data={categories}
+        data={categories.length ? [...categories, grandTotal] : []}
         selectable={false}
         emptyMessage="No categories found. Use the form above to add your first category."
       />

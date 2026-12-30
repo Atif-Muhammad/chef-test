@@ -1,4 +1,5 @@
 import React from 'react';
+import { allergenId, uniqueAllergens } from '../../utils/allergens';
 
 /**
  * AllergenSelector
@@ -17,15 +18,14 @@ export default function AllergenSelector({
   style = {},
 }) {
   const defaultMasterList = [
-    'Gluten', 'Dairy', 'Shellfish', 'Fish', 'Eggs', 'Peanuts', 'Tree Nuts', 'Soy', 'Sesame', 'Mustard', 'Celery', 'Lupin', 'Sulphites'
+    'Gluten', 'Wheat', 'Milk', 'Shellfish', 'Fish', 'Eggs', 'Peanuts', 'Tree Nuts', 'Soya', 'Sesame', 'Mustard', 'Celery', 'Lupin', 'Sulphites'
   ];
 
-  const allAllergenNames = Array.from(
-    new Set([
-      ...masterAllergens.map((a) => (typeof a === 'string' ? a : a.name)),
-      ...defaultMasterList,
-    ])
-  ).filter(Boolean);
+  // A dish saved under the other name (Soy) keeps its own spelling on the chip, so it can be unticked
+  const allAllergenNames = uniqueAllergens([
+    ...masterAllergens.map((a) => (typeof a === 'string' ? a : a.name)),
+    ...defaultMasterList,
+  ]).map((name) => selectedAllergens.find((s) => allergenId(s) === allergenId(name)) || name);
 
   return (
     <div style={{ marginBottom: 'var(--spacing-sm, 10px)', width: '100%', ...style }} className={`allergen-selector-container ${className}`}>

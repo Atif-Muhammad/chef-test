@@ -104,7 +104,3 @@ export default function KeyIngredients({ ingredients = [], compact = false }) {
     </section>
   );
 }
-
-// One shared message instead of per-dish provisional storage notes (those stay with the chef)
-export const STORAGE_MESSAGE =
-  'Storage and reheating guidance will be provided for each dish. Feel free to ask Chef Missy anytime.';

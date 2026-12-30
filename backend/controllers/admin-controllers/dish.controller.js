@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Dish = require('../../models/shared/Dish');
 const Category = require('../../models/shared/Category');
 const { serializeDish, serializeDishes } = require('../../services/shared/dishSerializer');
+const { allergensMatch } = require('../../utils/allergens');
 
 // Category is the single choice per dish: the course (type) and the Kids flag follow from it
 const COURSE_SLUGS = ['main', 'side', 'soup', 'dessert', 'kids'];
@@ -91,10 +92,8 @@ async function buildDishFilter({ search, category, dietaryTag, allergen, status,
         allergens: { $exists: true, $ne: [] },
       });
     } else {
-      const escaped = allg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      andConditions.push({
-        allergens: new RegExp(`^${escaped}$`, 'i'),
-      });
+      const names = await Dish.distinct('allergens');
+      andConditions.push({ allergens: { $in: names.filter((name) => allergensMatch(allg, name)) } });
     }
   }
 
@@ -111,6 +110,8 @@ async function buildDishFilter({ search, category, dietaryTag, allergen, status,
       andConditions.push({ isPublished: true });
     } else if (status === 'inactive') {
       andConditions.push({ isPublished: false });
+    } else if (status === 'no_key') {
+      andConditions.push({ 'ingredients.isKey': { $ne: true } });
     }
   }
 
@@ -373,8 +374,20 @@ exports.updateDishPhoto = exports.updateDishPhotos;
 // Category CRUD
 exports.getCategories = async (req, res, next) => {
   try {
-    const categories = await Category.find().sort({ order: 1, name: 1 });
-    return res.json({ categories });
+    const [categories, counts] = await Promise.all([
+      Category.find().sort({ order: 1, name: 1 }).lean(),
+      Dish.aggregate([
+        { $match: { isCustom: { $ne: true } } },
+        { $group: { _id: '$categoryId', total: { $sum: 1 }, published: { $sum: { $cond: ['$isPublished', 1, 0] } } } },
+      ]),
+    ]);
+    const byId = new Map(counts.map((c) => [String(c._id), c]));
+    return res.json({
+      categories: categories.map((c) => {
+        const { total = 0, published = 0 } = byId.get(String(c._id)) || {};
+        return { ...c, total, published };
+      }),
+    });
   } catch (err) {
     next(err);
   }

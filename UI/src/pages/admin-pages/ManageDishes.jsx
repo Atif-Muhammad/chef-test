@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, SlidersHorizontal, Eye, Edit3, Trash2, FileSpreadsheet } from 'lucide-react';
+import { uniqueAllergens } from '../../utils/allergens';
+import { FREEZER_LABELS } from '../../utils/freezer';
 import { ageLabel } from '../../utils/ageGroups';
 import api from '../../config/shared/api';
 import { askConfirm, showAlert } from '../../utils/dialogs';
@@ -75,14 +77,14 @@ export default function ManageDishes() {
     'Kids',
   ];
   const defaultAllergens = [
-    'Dairy',
+    'Milk',
     'Gluten',
     'Fish',
     'Shellfish',
     'Tree Nuts',
     'Peanuts',
     'Eggs',
-    'Soy',
+    'Soya',
     'Sesame',
   ];
   const dietaryTagsList = [
@@ -112,9 +114,7 @@ export default function ManageDishes() {
   const availableCategories = Array.from(
     new Set([...defaultCategories, ...(categoriesQuery.data?.categories || []).map((c) => c.name)])
   );
-  const availableAllergens = Array.from(
-    new Set([...defaultAllergens, ...(allergensQuery.data?.allergens || []).map((a) => a.name)])
-  );
+  const availableAllergens = [...(allergensQuery.data?.allergens || []).map((a) => a.name), ...defaultAllergens];
 
   // Debounced filters (resets to page 1 via a new query key)
   const buildFilters = () => ({
@@ -295,20 +295,17 @@ export default function ManageDishes() {
     { value: '', label: 'Allergens' },
     { value: 'none', label: 'Allergen Free (None)' },
     { value: 'has_allergens', label: 'Contains Allergens' },
-    ...Array.from(
-      new Set([
-        ...availableAllergens,
-        ...dishes
-          .flatMap((d) => (d.allergens || []).map((a) => (typeof a === 'string' ? a : a.name)))
-          .filter(Boolean),
-      ])
-    ).map((allg) => ({ value: allg, label: `Contains ${allg}` })),
+    ...uniqueAllergens([
+      ...availableAllergens,
+      ...dishes.flatMap((d) => (d.allergens || []).map((a) => (typeof a === 'string' ? a : a.name))),
+    ]).map((allg) => ({ value: allg, label: `Contains ${allg}` })),
   ];
 
   const statusOptions = [
     { value: '', label: 'All Statuses' },
     { value: 'active', label: 'Active' },
     { value: 'inactive', label: 'Inactive' },
+    { value: 'no_key', label: 'No key ingredients' },
     { value: 'custom', label: 'Custom dishes (hidden)' },
   ];
 
@@ -415,6 +412,14 @@ export default function ManageDishes() {
                     Review: {flag}
                   </span>
                 ))}
+                {!row.isCustom && !row.ingredients?.some((ing) => ing.isKey) && (
+                  <span
+                    title="Clients see no ingredients for this dish. Tick its key ingredients in the recipe step."
+                    style={{ fontSize: '0.6rem', fontWeight: 700, color: '#92400e' }}
+                  >
+                    No key ingredients
+                  </span>
+                )}
               </div>
 
               <span
@@ -995,7 +1000,7 @@ export default function ManageDishes() {
                         Kids Friendly
                       </span>
                     )}
-                    {viewDish.freezingSuitability && (
+                    {FREEZER_LABELS[viewDish.freezerLabel] && (
                       <span
                         style={{
                           padding: '1.5px 6px',
@@ -1006,7 +1011,7 @@ export default function ManageDishes() {
                           color: '#1e40af',
                         }}
                       >
-                        Freezer Safe
+                        {FREEZER_LABELS[viewDish.freezerLabel]}
                       </span>
                     )}
                   </div>
@@ -1065,14 +1070,14 @@ export default function ManageDishes() {
                   <div style={{ padding: '6px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid #ede8df' }}>
                     <span style={{ fontSize: '0.64rem', color: '#716c62', display: 'block' }}>Shelf Life</span>
                     <strong style={{ fontSize: '0.78rem', color: '#1e1b16' }}>
-                      {viewDish.storageDuration || '3 - 4 days'}
+                      {viewDish.storageDuration || '—'}
                     </strong>
                   </div>
 
                   <div style={{ padding: '6px 8px', backgroundColor: '#ffffff', borderRadius: '4px', border: '1px solid #ede8df' }}>
-                    <span style={{ fontSize: '0.64rem', color: '#716c62', display: 'block' }}>Freezer Safe</span>
+                    <span style={{ fontSize: '0.64rem', color: '#716c62', display: 'block' }}>Freezer Label</span>
                     <strong style={{ fontSize: '0.78rem', color: '#1e1b16' }}>
-                      {viewDish.freezingSuitability ? 'Yes' : 'No'}
+                      {FREEZER_LABELS[viewDish.freezerLabel] || 'Not checked yet'}
                     </strong>
                   </div>
 

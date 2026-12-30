@@ -1,5 +1,7 @@
 import React, { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { X, Check } from 'lucide-react';
+import { allergensMatch, uniqueAllergens } from '../../utils/allergens';
 
 export default function DishFilterDrawer({
   isOpen,
@@ -19,6 +21,8 @@ export default function DishFilterDrawer({
   onResetAll,
   matchingCount = 0,
 }) {
+  const allergensQuery = useQuery({ queryKey: ['/allergens'] });
+
   // Close on Escape key without mutating document.body.style.overflow to prevent scrollbar jumping
   useEffect(() => {
     if (!isOpen) return;
@@ -83,22 +87,14 @@ export default function DishFilterDrawer({
     })
     .filter((item) => item.count > 0 || canonicalCuisines.includes(item.label));
 
-  // 3. Allergens to exclude
-  const canonicalAllergens = ['Peanuts', 'Tree nuts', 'Milk', 'Eggs', 'Soy', 'Wheat', 'Fish', 'Shellfish', 'Sesame'];
-  const extractedAllergens = Array.from(
-    new Set(dishes.flatMap((d) => (Array.isArray(d.allergens) ? d.allergens : [])))
-  ).filter(Boolean);
-  const allAllergens = Array.from(new Set([...canonicalAllergens, ...extractedAllergens]));
-
-  const allergenOptions = allAllergens
-    .map((alg) => {
-      const count = dishes.filter((d) => {
-        const dAllergens = Array.isArray(d.allergens) ? d.allergens : [];
-        return dAllergens.some((a) => a.toLowerCase() === alg.toLowerCase());
-      }).length;
-      return { label: alg, count };
-    })
-    .filter((item) => item.count > 0 || canonicalAllergens.includes(item.label));
+  // 3. Allergens to exclude: Chef Missy's own list plus any other tag used on a dish
+  const allergenOptions = uniqueAllergens([
+    ...(allergensQuery.data?.allergens || []).map((a) => a.name),
+    ...dishes.flatMap((d) => d.allergens || []),
+  ]).map((label) => ({
+    label,
+    count: dishes.filter((d) => (d.allergens || []).some((a) => allergensMatch(label, a))).length,
+  }));
 
   // Active filter count
   let activeFilterCount = 0;
@@ -295,41 +291,15 @@ export default function DishFilterDrawer({
                 All Dishes ({dishes.length})
               </button>
 
-              {categories.map((cat) => {
-                const isActive = activeCategory === cat.slug;
-                const count = dishes.filter((d) => {
-                  const dCatSlug = d.categoryId?.slug || (typeof d.category === 'string' ? d.category : '');
-                  return dCatSlug.toLowerCase() === cat.slug.toLowerCase();
-                }).length;
-
-                return (
-                  <button
-                    key={cat._id || cat.slug}
-                    type="button"
-                    onClick={() => onSelectCategory?.(cat.slug)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: '4px',
-                      border: `1px solid ${isActive ? '#2e3b12' : '#ece7de'}`,
-                      backgroundColor: isActive ? '#2e3b12' : '#fbf9f5',
-                      color: isActive ? '#ffffff' : '#594f42',
-                      fontSize: '0.74rem',
-                      fontWeight: isActive ? 700 : 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.12s ease',
-                    }}
-                  >
-                    {cat.name} {count > 0 && `(${count})`}
-                  </button>
-                );
-              })}
-
               {[
                 { key: 'main', label: 'Main' },
                 { key: 'side', label: 'Side' },
                 { key: 'soup', label: 'Soup' },
                 { key: 'dessert', label: 'Dessert' },
                 { key: 'kids', label: 'Kids' },
+                ...categories
+                  .filter((cat) => !['main', 'side', 'soup', 'dessert', 'kids'].includes(cat.slug))
+                  .map((cat) => ({ key: cat.slug, label: cat.name })),
               ].map(({ key: typeKey, label }) => {
                 const isActive = activeCategory === typeKey;
                 const isSide = typeKey === 'side';

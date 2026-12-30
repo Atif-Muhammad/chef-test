@@ -3,22 +3,20 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
 import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
-import RequestNewDate, { canRequestDate } from './RequestNewDate';
 import { formatLocalDate } from '../../utils/formatters';
 import { withinNotice, POLICY_TEXT } from '../../utils/visitPolicy';
 
 const CHANGEABLE = ['pending', 'confirmed', 'ready'];
 
 /**
- * One "Request a change" button on a submitted menu (date and time, or dishes and notes), with the 24-hour policy.
- * Cancelling goes through Chef Missy on WhatsApp: only she can cancel a booking.
- * Chef Missy gets an in-app alert for both.
+ * One "Request Changes" button on a submitted menu (dishes and notes), with the 24-hour policy. Chef Missy gets an alert.
+ * A new date or cancelling goes through Chef Missy on WhatsApp: only she can change those.
  */
 export default function MenuChangeActions({ visit }) {
   const queryClient = useQueryClient();
   const configQuery = useQuery({ queryKey: ['/booking-config'] });
   const whatsappLink = configQuery.data?.whatsappLink || '';
-  const [asking, setAsking] = useState(''); // '' | 'date' | 'menu'
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState('');
   const [notice, setNotice] = useState({ type: '', text: '' });
 
@@ -31,7 +29,7 @@ export default function MenuChangeActions({ visit }) {
   const changeMutation = useMutation({
     mutationFn: (text) => api.post(`/visits/${visit._id}/change-request`, { message: text }),
     onSuccess: () => {
-      setAsking('');
+      setAsking(false);
       setMessage('');
       setNotice({ type: 'ok', text: 'Your request has been sent to Chef Missy. She will be in touch.' });
       refresh();
@@ -39,16 +37,14 @@ export default function MenuChangeActions({ visit }) {
     onError: (err) => setNotice({ type: 'error', text: errorText(err) }),
   });
 
-  const cancelLink = `${whatsappLink}?text=${encodeURIComponent(
-    `Hello Chef Missy, I would like to cancel my menu for ${formatLocalDate(visit.visitDate)} (booking ${bookingNo(visit)}).`
+  const contactLink = `${whatsappLink}?text=${encodeURIComponent(
+    `Hello Chef Missy, I would like to change the date or cancel. My menu is booked for ${formatLocalDate(visit.visitDate)} (booking ${bookingNo(visit)}).`
   )}`;
-  const requests = (visit.changeRequests || []).filter((r) => r.kind !== 'date'); // date requests show in RequestNewDate
+  const requests = (visit.changeRequests || []).filter((r) => r.kind !== 'date'); // older bookings can hold date requests
   if (!CHANGEABLE.includes(visit.status) && requests.length === 0 && !notice.text) return null;
 
   const canAct = CHANGEABLE.includes(visit.status);
   const tooLate = canAct && withinNotice(visit);
-  const dateAllowed = canAct && canRequestDate(visit);
-  const composing = asking === 'menu';
   const box = { backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid var(--color-border, #ece7de)', padding: '12px' };
   const btn = () => ({
     flex: 1,
@@ -87,41 +83,17 @@ export default function MenuChangeActions({ visit }) {
 
       {canAct && !tooLate && !asking && (
         <div style={{ display: 'flex', marginBottom: '8px' }}>
-          <button type="button" style={btn()} onClick={() => { setNotice({ type: '', text: '' }); setAsking(dateAllowed ? 'date' : 'menu'); }}>
-            <MessageSquare size={14} /> Request a change
+          <button type="button" style={btn()} onClick={() => { setNotice({ type: '', text: '' }); setAsking(true); }}>
+            <MessageSquare size={14} /> Request Changes
           </button>
         </div>
       )}
 
-      {asking && dateAllowed && (
-        <div role="group" aria-label="What would you like to change?" style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-          {[['date', 'Date & time'], ['menu', 'Dishes or notes']].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={asking === id}
-              onClick={() => setAsking(id)}
-              style={{ ...btn(), ...(asking === id ? { backgroundColor: '#f1f6ec', border: '1.5px solid #2e3b12' } : {}) }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {canAct && !tooLate && !composing && (
-        <RequestNewDate
-          visit={visit}
-          formOpen={asking === 'date'}
-          onClose={() => setAsking('')}
-        />
-      )}
-
       {canAct && !tooLate && !asking && (
         <p style={{ margin: '10px 0 0', fontSize: '0.74rem', color: '#4a463e', lineHeight: 1.45 }}>
-          To cancel,{' '}
+          To change your date or cancel,{' '}
           {whatsappLink ? (
-            <a href={cancelLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary, #2e3b12)', fontWeight: 700 }}>
+            <a href={contactLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary, #2e3b12)', fontWeight: 700 }}>
               message Chef Missy on WhatsApp
             </a>
           ) : (
@@ -131,7 +103,7 @@ export default function MenuChangeActions({ visit }) {
         </p>
       )}
 
-      {composing && (
+      {asking && (
         <div>
           <textarea
             rows={3}
@@ -144,7 +116,7 @@ export default function MenuChangeActions({ visit }) {
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
             <span style={{ fontSize: '0.66rem', color: '#8c857b', flex: 1 }}>{message.length}/500</span>
-            <button type="button" style={{ ...btn(), flex: 'none', padding: '0 12px' }} onClick={() => setAsking('')} disabled={changeMutation.isPending}>
+            <button type="button" style={{ ...btn(), flex: 'none', padding: '0 12px' }} onClick={() => setAsking(false)} disabled={changeMutation.isPending}>
               Back
             </button>
             <button

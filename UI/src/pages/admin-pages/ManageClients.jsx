@@ -437,7 +437,7 @@ export default function ManageClients() {
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                         <Link
-                          to={`/catalogue/${dishObj._id}`}
+                          to={`/admin/dishes/edit/${dishObj._id}`}
                           target="_blank"
                           rel="noreferrer"
                           style={{

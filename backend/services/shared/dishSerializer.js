@@ -1,8 +1,8 @@
 /**
  * Privacy serializer for Dishes. The full recipe is Chef Missy's intellectual property, so clients and
  * public visitors only ever receive what they need to choose a dish:
- * - ingredient NAMES only (no quantities, units, ratios or base servings)
- * - no cooking method, and no provisional storage/freezing notes (the UI shows one shared message)
+ * - NAMES of the ingredients ticked as Key only (no quantities, units, ratios or base servings)
+ * - no cooking method, and no provisional storage/freezing notes (only the verified `freezerLabel`)
  */
 const PRIVATE_FIELDS = [
   'cookingInstructions',
@@ -25,10 +25,9 @@ function serializeDish(dish, isAdmin = false) {
   }
 
   PRIVATE_FIELDS.forEach((field) => delete dishObj[field]);
-  // Key Ingredients: only the lines the chef ticked; all names while she has ticked none
+  // Key Ingredients: only the lines the chef ticked; none ticked means none are sent
   const allIngredients = Array.isArray(dishObj.ingredients) ? dishObj.ingredients : [];
-  const keyOnly = allIngredients.filter((ing) => ing && ing.isKey);
-  dishObj.ingredients = (keyOnly.length ? keyOnly : allIngredients).map((ing) => ({ name: ing.name }));
+  dishObj.ingredients = allIngredients.filter((ing) => ing && ing.isKey).map((ing) => ({ name: ing.name }));
 
   return dishObj;
 }

@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { useNavigate, Link } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
+import DishCard from '../../components/user-components/DishCard';
 import Loader from '../../components/shared/Loader';
 import { HeartIcon } from '../../components/shared/Icons';
 
 export default function Favourites() {
-  const navigate = useNavigate();
   const { cart, addToCart } = useAuth();
   const [activeTab, setActiveTab] = useState('all');
   const [dishToRemove, setDishToRemove] = useState(null);
@@ -157,159 +157,16 @@ export default function Favourites() {
 
           {/* Dish Cards Grid */}
           <div className="user-dish-grid">
-            {filtered.map((dish) => {
-              const inCart = cart.dishes.some((d) => d._id === dish._id);
-              return (
-                <div
-                  key={dish._id}
-                  onClick={() => navigate(`/dishes/${dish._id}`)}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '4px',
-                    border: '1px solid var(--color-border, #ece7de)',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    boxShadow: 'none',
-                    cursor: 'pointer',
-                    transition: 'border-color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#c5bea8')}
-                  onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'var(--color-border, #ece7de)')}
-                >
-                  {/* Image Container with Heart Button */}
-                  <div style={{ height: '140px', position: 'relative', backgroundColor: '#f5eee3' }}>
-                    <img
-                      src={dish.photoUrl || '/assets/dish-placeholder.svg'}
-                      alt={dish.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={(e) => {
-                        e.target.src = '/assets/dish-placeholder.svg';
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDishToRemove(dish);
-                      }}
-                      title="Remove from favourites"
-                      style={{
-                        position: 'absolute',
-                        top: '8px',
-                        right: '8px',
-                        width: '28px',
-                        height: '28px',
-                        borderRadius: '50%',
-                        backgroundColor: 'rgba(255, 255, 255, 0.95)',
-                        border: '1px solid #ece7de',
-                        boxShadow: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        color: '#dc2626',
-                        cursor: 'pointer',
-                        padding: 0,
-                        zIndex: 2,
-                        transition: 'transform 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.1)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                    >
-                      <HeartIcon filled={true} size={15} color="#dc2626" style={{ display: 'block' }} />
-                    </button>
-                  </div>
-
-                  {/* Card Body */}
-                  <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                    <h3 style={{ fontSize: '0.86rem', color: '#1a1814', margin: '0 0 4px', fontWeight: 600, lineHeight: 1.3 }}>
-                      {dish.name}
-                    </h3>
-
-                    {/* Tags */}
-                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                      {dish.course && (
-                        <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', backgroundColor: '#f5eee3', color: '#594f42', fontWeight: 600 }}>
-                          {dish.course}
-                        </span>
-                      )}
-                      {dish.cuisine && (
-                        <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', backgroundColor: '#eff6ff', color: '#1d4ed8' }}>
-                          {dish.cuisine}
-                        </span>
-                      )}
-                      {dish.dietary && (
-                        <span style={{ fontSize: '0.62rem', padding: '1px 5px', borderRadius: '3px', backgroundColor: '#ecfdf5', color: '#047857' }}>
-                          {dish.dietary}
-                        </span>
-                      )}
-                    </div>
-
-                    <p
-                      style={{
-                        fontSize: '0.72rem',
-                        color: 'var(--color-text-muted, #716c62)',
-                        lineHeight: 1.35,
-                        margin: '0 0 10px',
-                        flex: 1,
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {dish.description}
-                    </p>
-
-                    {/* View Details + Add to Menu */}
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/dishes/${dish._id}`);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '4px',
-                        border: '1px solid var(--color-border, #ece7de)',
-                        backgroundColor: '#ffffff',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        color: '#3a342b',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      View Details
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        addToCart(dish);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '4px',
-                        border: inCart ? '1px solid var(--color-primary, #2e3b12)' : '1px solid var(--color-border, #ece7de)',
-                        backgroundColor: inCart ? '#eef3e9' : '#faf8f4',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        color: 'var(--color-primary, #2e3b12)',
-                        cursor: 'pointer',
-                        boxShadow: 'none',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {inCart ? '✓ Added' : '+ Add to Menu'}
-                    </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {filtered.map((dish) => (
+              <DishCard
+                key={dish._id}
+                dish={dish}
+                isFav
+                onToggleFav={() => setDishToRemove(dish)}
+                inCart={cart.dishes.some((d) => d._id === dish._id)}
+                onSelect={() => addToCart(dish)}
+              />
+            ))}
           </div>
         </>
       )}

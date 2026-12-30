@@ -1,4 +1,9 @@
 const Allergy = require('../../models/shared/Allergy');
+const { allergenId } = require('../../utils/allergens');
+
+// The same allergen already listed, also under its other name (Soy / Soya)
+const findSameAllergen = async (name, exceptId) =>
+  (await Allergy.find()).find((a) => String(a._id) !== String(exceptId) && allergenId(a.name) === allergenId(name));
 
 exports.getAllergens = async (req, res, next) => {
   try {
@@ -19,11 +24,9 @@ exports.createAllergen = async (req, res, next) => {
     const cleanName = name.trim();
     const cleanSlug = (slug || cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/(^-|-$)/g, '');
 
-    const existing = await Allergy.findOne({
-      $or: [{ name: cleanName }, { slug: cleanSlug }],
-    });
+    const existing = (await findSameAllergen(cleanName)) || (await Allergy.findOne({ slug: cleanSlug }));
     if (existing) {
-      return res.status(400).json({ message: 'Allergen already exists.' });
+      return res.status(400).json({ message: `This allergen is already listed as "${existing.name}".` });
     }
 
     const allergen = await Allergy.create({
@@ -41,6 +44,11 @@ exports.updateAllergen = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { name, slug } = req.body;
+
+    const existing = name && (await findSameAllergen(name, id));
+    if (existing) {
+      return res.status(400).json({ message: `This allergen is already listed as "${existing.name}".` });
+    }
 
     const updateData = {};
     if (name) updateData.name = name.trim();

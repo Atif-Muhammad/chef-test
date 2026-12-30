@@ -1,26 +1,25 @@
+const env = require('../../config/env');
 const { servingsSummary } = require('../servings');
+const { reminderText } = require('../reminder');
 
 module.exports = ({ user, visit }) => {
-  const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-
-  const subject = 'Reminder: your menu is coming up in 48 hours';
+  const { when, groceries } = reminderText(visit);
+  const clientShops = visit.shoppingListShared && !visit.shoppingRequested;
   const message = `
 Hello ${user.name},
 
-This is a friendly reminder that Chef Missy will prepare your menu in 48 hours, on ${visitDateFormatted}.
-
+This is a friendly reminder that Chef Missy will prepare your menu ${when}.
+${groceries ? `\n${groceries}\n` : ''}
 Servings: ${servingsSummary(visit)}
 
-If you have any last-minute updates or questions, please let us know.
+${clientShops ? 'Your shopping list' : 'Your menu'}:
+${env.CLIENT_URL}/visits/${visit._id}${clientShops ? '#shopping-list' : ''}
+
+If you have any questions, please let us know.
 
 Warm regards,
 Private Chef Missy
 `;
 
-  return { subject, text: message.trim() };
+  return { subject: 'Reminder: your menu is tomorrow', text: message.trim() };
 };

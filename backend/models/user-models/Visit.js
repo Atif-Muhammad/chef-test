@@ -78,10 +78,16 @@ const ShoppingItemSchema = new mongoose.Schema(
     // Client shopping list section (see services/shared/shoppingGroups.js)
     group: {
       type: String,
-      default: 'Liquids & Dry Goods',
+      default: 'Dry Goods',
       trim: true,
     },
-    // Staples listed separately under Pantry Essentials
+    // Exact total the recipes need, e.g. "11 g" (chef only; `quantity` is the amount to buy)
+    need: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    // Basics listed separately under Check at Home
     isPantry: {
       type: Boolean,
       default: false,
@@ -206,7 +212,7 @@ const VisitSchema = new mongoose.Schema(
     changeRequests: {
       type: [
         {
-          // 'change' = free text; 'date' = asks for another date (preferredDate + Morning/Afternoon, message = note)
+          // 'date' and its fields only exist on older bookings: date changes now go through WhatsApp
           kind: { type: String, enum: ['change', 'date'], default: 'change' },
           message: { type: String, default: '', trim: true, maxlength: 500 },
           preferredDate: { type: Date, default: null },

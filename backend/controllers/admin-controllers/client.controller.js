@@ -13,6 +13,7 @@ const {
   rebuildShoppingList,
   clampServings,
 } = require('../../services/shared/shoppingList.service');
+const { notifySharedListChange } = require('./shoppingList.controller');
 const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
 
 exports.getAllVisits = async (req, res, next) => {
@@ -133,7 +134,7 @@ exports.getAllVisits = async (req, res, next) => {
     if (sort === 'date') sortOrder = { visitDate: view === 'past' ? -1 : 1, createdAt: -1 };
 
     const visits = await Visit.find(query)
-      .populate('userId', 'name email phone location dietaryPreferences allergies dislikedIngredients specialRequests adultsCount childrenCount childrenAges')
+      .populate('userId', 'name email phone location dietaryPreferences allergies dislikedIngredients specialRequests +chefPrivateNotes adultsCount childrenCount childrenAges')
       .populate('dishes.dishId', 'name photoUrl allergens isTimeIntensive type')
       .sort(sortOrder);
 
@@ -201,7 +202,7 @@ exports.scheduleVisitForClient = async (req, res, next) => {
         if (d && d.isTimeIntensive) timeIntensiveCount++;
       }
       if (timeIntensiveCount > 2) {
-        return res.status(400).json({ message: 'Maximum 2 time-intensive dishes allowed per menu.' });
+        return res.status(400).json({ message: 'Maximum 2 dishes marked Extra Prep Time allowed per menu.' });
       }
 
       visitDishes = dishIds.map((id, i) => {
@@ -283,13 +284,6 @@ exports.scheduleVisitForClient = async (req, res, next) => {
 };
 
 const EDITABLE_STATUSES = ['pending', 'confirmed'];
-
-/** Closes a client's open date request as accepted once the booking has moved. */
-function settleDateRequests(visit) {
-  (visit.changeRequests || []).forEach((r) => {
-    if (r.kind === 'date' && r.status === 'open') Object.assign(r, { status: 'resolved', outcome: 'accepted', resolvedAt: new Date() });
-  });
-}
 
 /** One alert and one email about the new date (`visit.userId` populated). */
 const tellClientRescheduled = (visit) =>
@@ -417,19 +411,16 @@ exports.adjustVisitRecipes = async (req, res, next) => {
       );
     const before = [...previous.values()];
     const changed = signature(before) !== signature(updatedDishes);
+    const listBefore = visit.toObject().shoppingList || [];
     if (changed) visit.shoppingList = await rebuildShoppingList(before, updatedDishes, visit.shoppingList);
     visit.dishes = updatedDishes;
     await visit.save();
 
-    if (changed) {
-      await createNotification(notiTemplates.clientMenuUpdated({ client: { _id: visit.userId }, visit, what: 'your menu' })).catch((err) =>
-        console.error('[NOTIFICATION ERROR] Failed to send menu updated notification:', err.message)
-      );
-    }
+    const clientTold = changed && (await notifySharedListChange(visit, listBefore));
 
     const toCheck = visit.shoppingList.filter((i) => i.needsCheck).map((i) => i.name);
     return res.json({
-      message: changed ? 'Menu saved. The shopping list was recalculated and the client was notified.' : 'Saved.',
+      message: changed ? `Menu saved. The shopping list was recalculated${clientTold ? ' and the client was told it changed' : ''}.` : 'Saved.',
       changed,
       toCheck,
       visit: await populateAdminVisit(visit._id),
@@ -516,7 +507,6 @@ exports.updateVisitStatus = async (req, res, next) => {
       timingChanged && (!status || status === statusBefore) && !['cancelled', 'completed'].includes(visit.status);
     if (timingChanged) {
       visit.reminderSent = false; // remind them of the new date
-      settleDateRequests(visit); // she already moved it
     }
     if (chefNotes !== undefined) visit.chefNotes = chefNotes.trim();
     if (cancellationReason !== undefined) visit.cancellationReason = cancellationReason.trim();
@@ -613,7 +603,7 @@ exports.getClientProfile = async (req, res, next) => {
     const { id } = req.params;
     const client = await User.findById(id)
       .select(
-        'name email phone location photoUrl dob gender dietaryPreferences allergies dislikedIngredients specialRequests status createdAt'
+        'name email phone location photoUrl dob gender dietaryPreferences allergies dislikedIngredients specialRequests adultsCount childrenCount childrenAges status createdAt'
       )
       .lean();
 
@@ -824,7 +814,7 @@ exports.updateClientStatus = async (req, res, next) => {
 
 const populateAdminVisit = (id) =>
   Visit.findById(id)
-    .populate('userId', 'name email phone location dietaryPreferences allergies dislikedIngredients specialRequests adultsCount childrenCount childrenAges')
+    .populate('userId', 'name email phone location dietaryPreferences allergies dislikedIngredients specialRequests +chefPrivateNotes adultsCount childrenCount childrenAges')
     .populate('dishes.dishId', 'name photoUrl allergens isTimeIntensive type');
 
 /**
@@ -889,7 +879,6 @@ exports.updateChangeRequest = async (req, res, next) => {
     if (!visit) return res.status(404).json({ message: 'Booking not found.' });
     const request = visit.changeRequests.id(req.params.requestId);
     if (!request) return res.status(404).json({ message: 'Change request not found.' });
-    if (request.kind === 'date') return res.status(400).json({ message: 'Please accept or decline a date request.' });
     request.status = status;
     request.resolvedAt = status === 'resolved' ? new Date() : null;
     await visit.save();
@@ -899,55 +888,3 @@ exports.updateChangeRequest = async (req, res, next) => {
   }
 };
 
-/**
- * Accept or decline a client's date request. Accepting moves the booking to the date and time in the body
- * (she can set an exact time), or to what the client asked for.
- */
-exports.decideDateRequest = async (req, res, next) => {
-  try {
-    const { accept, visitDate, arrivalWindow, reply } = req.body || {};
-    if (typeof accept !== 'boolean') return res.status(400).json({ message: 'accept must be true or false.' });
-    const visit = await Visit.findById(req.params.id).populate('userId', 'name email');
-    if (!visit) return res.status(404).json({ message: 'Booking not found.' });
-    const request = visit.changeRequests.id(req.params.requestId);
-    if (!request || request.kind !== 'date') return res.status(404).json({ message: 'Date request not found.' });
-    if (request.status !== 'open') return res.status(409).json({ message: 'This request was already answered.' });
-    if (!EDITABLE_STATUSES.includes(visit.status)) {
-      return res.status(400).json({ message: `The date of a ${visit.status} booking can no longer be changed.` });
-    }
-
-    if (accept) {
-      const newDate = visitDate ? new Date(visitDate) : request.preferredDate;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (!(newDate >= today)) return res.status(400).json({ message: 'Please choose a valid date that is not in the past.' });
-      visit.visitDate = newDate;
-      visit.arrivalWindow = cleanText(arrivalWindow, 60) || request.preferredSlot;
-      visit.reminderSent = false;
-      settleDateRequests(visit);
-    } else {
-      Object.assign(request, { status: 'resolved', outcome: 'declined', reply: cleanText(reply, 300), resolvedAt: new Date() });
-    }
-    await visit.save();
-
-    if (visit.userId) {
-      if (accept) {
-        await tellClientRescheduled(visit);
-      } else {
-        await Promise.all([
-          createNotification(notiTemplates.clientDateDeclined({ client: visit.userId, visit, request })).catch((err) =>
-            console.error('[NOTIFICATION ERROR] Failed to send date declined notification:', err.message)
-          ),
-          visit.userId.email
-            ? sendVisitStatusUpdateEmail(visit.userId, visit, 'dateDeclined', { request }).catch((err) =>
-                console.error('[EMAIL ERROR] Failed to send date declined email:', err.message)
-              )
-            : null,
-        ]);
-      }
-    }
-    return res.json({ message: accept ? 'Booking moved. The client was told.' : 'Request declined. The client was told.', visit: await populateAdminVisit(visit._id) });
-  } catch (err) {
-    next(err);
-  }
-};

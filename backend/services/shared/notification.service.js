@@ -35,15 +35,14 @@ async function getNotifications({ userId, role, limit = 25, unreadOnly = false }
     query.isRead = false;
   }
 
-  const [notifications, unreadCount] = await Promise.all([
+  const mine = role === 'admin' ? { recipientRole: 'admin' } : { recipientRole: 'client', recipient: userId };
+  const [notifications, unreadCount, total] = await Promise.all([
     Notification.find(query).sort({ createdAt: -1 }).limit(limit).lean(),
-    Notification.countDocuments({
-      ...(role === 'admin' ? { recipientRole: 'admin' } : { recipientRole: 'client', recipient: userId }),
-      isRead: false,
-    }),
+    Notification.countDocuments({ ...mine, isRead: false }),
+    Notification.countDocuments(mine),
   ]);
 
-  return { notifications, unreadCount };
+  return { notifications, unreadCount, total };
 }
 
 /**

@@ -4,6 +4,8 @@
 // Keep in sync with backend/utils/bookingWindow.js.
 export const SLOT_START_HOUR_DUBAI = { Morning: 10, Afternoon: 15 };
 export const SLOT_LABEL = { Morning: 'From 10:00 AM', Afternoon: 'From 3:00 PM' };
+/** Arrival window in clock times (24h) for each slot, used on the chef's side. */
+export const SLOT_TIMES = { Morning: ['10:00', '13:00'], Afternoon: ['15:00', '17:00'] };
 const DUBAI_UTC_OFFSET = 4;
 const MIN_HOURS = 48;
 

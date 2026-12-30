@@ -67,7 +67,7 @@ function ClientRoute({ children }) {
   const { user, loading, sessionExpired } = useAuth();
   const location = useLocation();
   if (loading) return <Loader message="Verifying client access..." />;
-  if (!user) {
+  if (user?.role !== 'client') {
     return <Navigate to={loginUrl('/login', location, sessionExpired)} replace />;
   }
   return children;
@@ -97,16 +97,16 @@ export default function App() {
         <Route path="/user" element={<Navigate to="/home" replace />} />
 
         {/* User / Client Screens (Classic Sidebar + Header Layout) with /home as index */}
-        <Route element={<UserLayout />}>
-          <Route path="/home" element={<ClientRoute><Home /></ClientRoute>} />
-          <Route path="/catalogue" element={<ClientRoute><DishCatalogue /></ClientRoute>} />
-          <Route path="/dishes/:id" element={<ClientRoute><DishDetail /></ClientRoute>} />
-          <Route path="/cart" element={<ClientRoute><SelectionCart /></ClientRoute>} />
-          <Route path="/favourites" element={<ClientRoute><Favourites /></ClientRoute>} />
-          <Route path="/history" element={<ClientRoute><History /></ClientRoute>} />
-          <Route path="/visits/:id" element={<ClientRoute><VisitDetails /></ClientRoute>} />
-          <Route path="/profile" element={<ClientRoute><Profile /></ClientRoute>} />
-          <Route path="/notifications" element={<ClientRoute><UserNotifications /></ClientRoute>} />
+        <Route element={<ClientRoute><UserLayout /></ClientRoute>}>
+          <Route path="/home" element={<Home />} />
+          <Route path="/catalogue" element={<DishCatalogue />} />
+          <Route path="/dishes/:id" element={<DishDetail />} />
+          <Route path="/cart" element={<SelectionCart />} />
+          <Route path="/favourites" element={<Favourites />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/visits/:id" element={<VisitDetails />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/notifications" element={<UserNotifications />} />
         </Route>
 
         {/* Admin Screens (Classic Sidebar + Header Layout) */}

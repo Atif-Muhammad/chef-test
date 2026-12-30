@@ -14,7 +14,7 @@ module.exports = ({ client, visit }) => {
     previewDate: visitDateFormatted,
     previewTime: '',
     message: `Your shopping list for ${visitDateFormatted} is ready.`,
-    link: `/visits/${visit._id}`,
+    link: `/visits/${visit._id}#shopping-list`,
     data: {
       visitId: visit._id,
       clientId: client?._id || visit.userId,

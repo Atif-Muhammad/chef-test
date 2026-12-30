@@ -161,8 +161,8 @@ export default function CustomDatePicker({
   const minParsed = parseDateParts(min);
   const maxParsed = parseDateParts(max);
   const currentYear = today.getFullYear();
-  const startYear = minParsed ? minParsed.year : currentYear - 90;
-  const endYear = maxParsed ? maxParsed.year : currentYear + 15;
+  const startYear = Math.min(viewYear, minParsed ? minParsed.year : currentYear - 90); // the year in view is always listed, also when the first allowed date is next year
+  const endYear = Math.max(viewYear, maxParsed ? maxParsed.year : currentYear + 15);
   const years = [];
   for (let y = endYear; y >= startYear; y--) {
     years.push(y);

@@ -9,11 +9,9 @@ import {
   RotateCcw,
   Eye,
   FileText,
-  Package,
   Utensils,
   ChevronLeft,
   ChevronRight,
-  ChefHat,
 } from 'lucide-react';
 import { bookingNo } from '../../utils/bookingNumber';
 import api from '../../config/shared/api';
@@ -195,6 +193,8 @@ export default function History() {
     updateCartDetails({
       guests: clampServings(target.guests),
       notes: target.notes || '',
+      visitDate: '', // a repeat menu always needs its own date
+      arrivalWindow: '',
       dishServings: Object.fromEntries(available.map(({ dish, servings }) => [dish._id, servings])),
     });
     // The whole dish goes in, so the Extra Prep limit and allergy warnings work as for any other dish
@@ -207,7 +207,7 @@ export default function History() {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
       ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready' },
-      pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
+      pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Approval' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
     };
@@ -250,7 +250,7 @@ export default function History() {
           }}
         >
           <ArrowLeft size={13} />
-          <span>Back to Dashboard</span>
+          <span>Back</span>
         </Link>
       </div>
 
@@ -264,22 +264,6 @@ export default function History() {
             Revisit your past menus and enjoy your favourite dishes again.
           </p>
         </div>
-
-        {selectedVisit && (
-          <div className="user-title-actions">
-            <button
-              type="button"
-              className="user-action-btn"
-              onClick={() => useMenuAgain(selectedVisit)}
-              disabled={detailsLoading}
-              title="Re-plan this menu"
-              style={{ padding: '0 12px' }}
-            >
-              <RotateCcw size={13} />
-              <span className="user-btn-text">Re-plan This Menu</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Empty State when no boxes exist at all */}
@@ -295,7 +279,7 @@ export default function History() {
           }}
         >
           <div style={{ marginBottom: '12px' }}>
-            <Package size={38} color="#9ca3af" />
+            <Utensils size={38} color="#9ca3af" />
           </div>
           <h3 style={{ fontSize: '1.05rem', color: '#1a1814', marginBottom: '6px', fontWeight: 600 }}>
             No Past Menus Yet
@@ -467,7 +451,6 @@ export default function History() {
                           marginBottom: '4px',
                         }}
                       >
-                        <Package size={12} color="#716c62" style={{ flexShrink: 0 }} />
                         <span>
                           {bookingNo(v)} &bull; {servingsText(v)} &bull; {v.dishes?.length || 0} {v.dishes?.length === 1 ? 'dish' : 'dishes'}
                         </span>
@@ -695,30 +678,13 @@ export default function History() {
               <div className="user-split-2col">
                 {/* Left: Selected Menu Dishes List */}
                 <div>
-                  {/* Section Title with View Details Link */}
+                  {/* Section Title */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Package size={16} color="var(--color-primary, #2e3b12)" />
                       <h3 style={{ fontSize: '0.96rem', color: '#1a1814', margin: 0, fontWeight: 700 }}>
                         Selected Menu Dishes ({selectedVisit.dishes?.length || 0})
                       </h3>
                     </div>
-
-                    <Link
-                      to={`/visits/${selectedVisit._id}`}
-                      style={{
-                        fontSize: '0.74rem',
-                        color: 'var(--color-primary, #2e3b12)',
-                        fontWeight: 600,
-                        textDecoration: 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '3px',
-                      }}
-                    >
-                      <span>View Details</span>
-                      <span>&rarr;</span>
-                    </Link>
                   </div>
 
                   {/* Dish Cards (NO portions on card) */}
@@ -861,34 +827,11 @@ export default function History() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
                         <FileText size={14} color="var(--color-primary, #2e3b12)" />
                         <h4 style={{ fontSize: '0.82rem', margin: 0, color: '#1a1814', fontWeight: 600 }}>
-                          Your Special Requests
+                          Special Requests
                         </h4>
                       </div>
                       <p style={{ fontSize: '0.72rem', color: '#655e53', lineHeight: 1.45, margin: 0 }}>
                         {selectedVisit.notes}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Chef Notes if any */}
-                  {selectedVisit.chefNotes && (
-                    <div
-                      style={{
-                        backgroundColor: '#fcfaf7',
-                        borderRadius: '8px',
-                        border: '1px solid #ebdccb',
-                        padding: '12px',
-                        boxShadow: 'none',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                        <ChefHat size={15} color="var(--color-primary, #2e3b12)" />
-                        <h4 style={{ fontSize: '0.82rem', margin: 0, color: 'var(--color-primary, #2e3b12)', fontWeight: 600 }}>
-                          Chef Missy's Note
-                        </h4>
-                      </div>
-                      <p style={{ fontSize: '0.72rem', color: '#4a4338', lineHeight: 1.45, margin: 0 }}>
-                        {selectedVisit.chefNotes}
                       </p>
                     </div>
                   )}
@@ -936,7 +879,7 @@ export default function History() {
                       {/* Family Portions */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#57534e', fontSize: '0.76rem' }}>
-                          <Package size={13} color="#716c62" />
+                          <Utensils size={13} color="#716c62" />
                           <span>Servings</span>
                         </div>
                         <strong style={{ fontSize: '0.82rem', color: '#1a1814' }}>
@@ -984,7 +927,7 @@ export default function History() {
 
                   {/* 3 Stacked Action Buttons */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {/* 1. Re-plan This Menu (Primary Dark Olive) */}
+                    {/* 1. Reorder (Primary Dark Olive) */}
                     <button
                       type="button"
                       onClick={() => useMenuAgain(selectedVisit)}
@@ -1009,10 +952,10 @@ export default function History() {
                       onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
                     >
                       <RotateCcw size={14} />
-                      <span>Re-plan This Menu</span>
+                      <span>Reorder</span>
                     </button>
 
-                    {/* 2. View Full Visit Details (White Card Button) */}
+                    {/* 2. View Menu (White Card Button) */}
                     <Link to={`/visits/${selectedVisit._id}`} style={{ textDecoration: 'none' }}>
                       <button
                         type="button"
@@ -1037,11 +980,11 @@ export default function History() {
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
                       >
                         <Eye size={14} color="var(--color-primary, #2e3b12)" />
-                        <span>View Full Menu Details</span>
+                        <span>View Menu</span>
                       </button>
                     </Link>
 
-                    {/* 3. Plan a New Menu (White Card Button) */}
+                    {/* 3. Plan New Menu (White Card Button) */}
                     <Link to="/cart" style={{ textDecoration: 'none' }}>
                       <button
                         type="button"
@@ -1065,8 +1008,7 @@ export default function History() {
                         onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#faf8f4')}
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
                       >
-                        <Package size={14} color="var(--color-primary, #2e3b12)" />
-                        <span>Plan a New Menu</span>
+                        <span>Plan New Menu</span>
                       </button>
                     </Link>
                   </div>

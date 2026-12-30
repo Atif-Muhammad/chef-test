@@ -31,6 +31,7 @@ const DIETARY_TAGS = [
 const ALLERGEN_KEYWORDS = [
   ['Celery', /celery|celeriac/],
   ['Gluten', /gluten|wheat|barley|\brye\b|\boats?\b|spelt|flour|breadcrumb|pasta|orzo|couscous/],
+  ['Wheat', /\bwheat|\bspelt|couscous|semolina|bulgur/], // not buckwheat; the dish is tagged Gluten too
   ['Crustaceans', /crustacean|prawn|shrimp|crab|lobster|langoustine|crayfish/],
   ['Eggs', /\beggs?\b/],
   ['Fish', /\bfish\b|salmon|\bcod\b|tuna|anchov|mackerel|haddock|trout|sardine/],
@@ -108,7 +109,7 @@ function parseDietary(raw) {
   return { tags, notes };
 }
 
-function parseAllergens(raw) {
+export function parseAllergens(raw) {
   const text = str(raw);
   if (!text || NO_ALLERGEN.test(text)) return [];
   const lower = text.toLowerCase();

@@ -45,8 +45,6 @@ const cases = [
   ['GET', '/api/notifications', ['admin', 'client']],
   ['GET', '/api/dishes', ['anon', 'admin', 'client']],
   ['GET', '/api/booking-config', ['client']],
-  ['POST', `/api/visits/${id}/date-request`, ['client']],
-  ['POST', `/api/admin/visits/${id}/change-requests/${id}/decision`, ['admin']],
   ['GET', `/api/admin/visits/${id}/menu`, ['admin']],
   ['PUT', `/api/admin/visits/${id}/menu`, ['admin']],
   ['POST', `/api/visits/${id}/change-request`, ['client']],

@@ -358,7 +358,7 @@ export default function Home() {
             lineHeight: 1.5,
           }}
         >
-          Let’s plan delicious everyday meals, made with care and tailored to your family’s tastes.
+          What would you like to enjoy this week?
         </p>
 
         <div className="user-home-hero-actions">
@@ -411,12 +411,6 @@ export default function Home() {
                   </span>
                 </div>
               </div>
-
-              {upcomingVisit && (
-                <Link to={`/visits/${upcomingVisit._id}`} className="user-upcoming-top-link">
-                  View Menu &rarr;
-                </Link>
-              )}
             </div>
 
             {upcomingVisit ? (
@@ -487,28 +481,9 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* Notes Section: Chef Notes & Client Requests */}
-                {(upcomingVisit.chefNotes || upcomingVisit.specialRequests || upcomingVisit.notes) && (
+                {/* Client Requests */}
+                {(upcomingVisit.specialRequests || upcomingVisit.notes) && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-                    {upcomingVisit.chefNotes && (
-                      <div
-                        style={{
-                          backgroundColor: '#fefce8',
-                          border: '1px solid #fef08a',
-                          borderRadius: '8px',
-                          padding: '8px 12px',
-                          fontSize: '0.74rem',
-                          color: '#854d0e',
-                          lineHeight: 1.4,
-                          display: 'flex',
-                          gap: '8px',
-                          alignItems: 'flex-start',
-                        }}
-                      >
-                        <strong style={{ flexShrink: 0 }}>Chef Missy:</strong>
-                        <span>"{upcomingVisit.chefNotes}"</span>
-                      </div>
-                    )}
                     {(upcomingVisit.specialRequests || upcomingVisit.notes) && (
                       <div
                         style={{
@@ -537,9 +512,6 @@ export default function Home() {
                     <span className="user-upcoming-menu-title">
                       Selected Menu ({upcomingVisit.dishes?.length || 0} {upcomingVisit.dishes?.length === 1 ? 'Dish' : 'Dishes'})
                     </span>
-                    <Link to="/catalogue" className="user-upcoming-menu-link">
-                      Browse Menu &rarr;
-                    </Link>
                   </div>
 
                   {upcomingVisit.dishes && upcomingVisit.dishes.length > 0 ? (
@@ -601,7 +573,7 @@ export default function Home() {
                                       fontWeight: 600,
                                     }}
                                   >
-                                    30+ min
+                                    Extra Prep Time
                                   </span>
                                 )}
                               </div>
@@ -689,7 +661,7 @@ export default function Home() {
                   {upcomingVisit.shoppingListShared ? (
                     <Link to={`/visits/${upcomingVisit._id}#shopping-list`}>
                       <button type="button" className="user-upcoming-btn-secondary">
-                        View Shopping List
+                        Shopping List
                       </button>
                     </Link>
                   ) : (

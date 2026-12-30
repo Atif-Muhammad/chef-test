@@ -12,6 +12,7 @@ import AllergenSelector from '../../components/shared/AllergenSelector';
 import RescheduleDialog from '../../components/admin-components/RescheduleDialog';
 import CustomDishDialog from '../../components/admin-components/CustomDishDialog';
 import { UNITS } from './ManageIngredients';
+import { allergensMatch } from '../../utils/allergens';
 import { clampServings } from '../../utils/shopping';
 import { formatArrivalWindow, formatLocalDate } from '../../utils/formatters';
 
@@ -129,7 +130,7 @@ export default function EditMenu() {
   if (!data) return <div className="admin-page-container">{menuQuery.error?.message || 'Booking not found.'}</div>;
 
   const editable = data.editable;
-  const clientAllergies = (data.client?.allergies || []).map((a) => a.trim().toLowerCase());
+  const clientAllergies = data.client?.allergies || [];
   const extraPrep = dishes.filter((d) => d.isTimeIntensive).length;
   const patch = (dishId, change) => {
     setMessage({ type: '', text: '', toCheck: [] });
@@ -140,7 +141,7 @@ export default function EditMenu() {
   const blockedReason = (dish) => {
     if (dishes.some((d) => d.dishId === dish._id)) return 'On this menu';
     if (dishes.length >= MAX_DISHES) return `${MAX_DISHES} dishes already`;
-    if (dish.isTimeIntensive && extraPrep >= MAX_EXTRA_PREP) return `${MAX_EXTRA_PREP} Extra Prep already`;
+    if (dish.isTimeIntensive && extraPrep >= MAX_EXTRA_PREP) return `${MAX_EXTRA_PREP} Extra Prep Time already`;
     return '';
   };
   const addDish = (dish) => {
@@ -196,7 +197,7 @@ export default function EditMenu() {
           const isOpen = openId === d.dishId;
           const changed = !sameRows(d.rows, recipeRows(d));
           const allergens = d.allergens || d.dishAllergens;
-          const conflicts = allergens.filter((a) => clientAllergies.includes(a.trim().toLowerCase()));
+          const conflicts = allergens.filter((a) => clientAllergies.some((c) => allergensMatch(c, a)));
           return (
             <section key={d.dishId} style={conflicts.length ? { ...box, border: '1px solid #fca5a5' } : box}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '10px 14px' }}>
@@ -204,7 +205,7 @@ export default function EditMenu() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: '0.86rem', color: '#1a1814', overflowWrap: 'anywhere' }}>{d.name}</strong>
                     {d.isCustom && <span style={tag('#eff6ff', '#1e40af')}>Custom</span>}
-                    {d.isTimeIntensive && <span style={tag('#fef3c7', '#92400e')}>Extra Prep</span>}
+                    {d.isTimeIntensive && <span style={tag('#fef3c7', '#92400e')}>Extra Prep Time</span>}
                     {changed && <span style={tag('#f1f6ec', '#2e3b12')}>Ingredients changed</span>}
                     {d.isDeleted && <span style={tag('#f3f4f6', '#4b5563')}>No longer in the catalogue</span>}
                   </div>
@@ -317,7 +318,7 @@ export default function EditMenu() {
               </Button>
             </div>
             <p style={{ ...muted, margin: '6px 0 0' }}>
-              {dishes.length} of {MAX_DISHES} dishes &bull; {extraPrep} of {MAX_EXTRA_PREP} Extra Prep
+              {dishes.length} of {MAX_DISHES} dishes &bull; {extraPrep} of {MAX_EXTRA_PREP} Extra Prep Time
             </p>
             {term && (
               <div style={{ marginTop: '8px', borderTop: '1px solid #f2ede4' }}>
@@ -340,7 +341,7 @@ export default function EditMenu() {
 
           <div className="edit-menu-savebar">
             <div style={{ flex: '1 1 220px', fontSize: '0.76rem', lineHeight: 1.45, color: message.type === 'error' ? '#b91c1c' : '#2e3b12' }} role="status">
-              {message.text || (dirty ? 'You have unsaved changes. The client is told when you save.' : 'No changes to save.')}
+              {message.text || (dirty ? 'You have unsaved changes.' : 'No changes to save.')}
               {message.toCheck.length > 0 && (
                 <span style={{ display: 'block', color: '#92400e' }}>
                   You had set these amounts by hand, so check them: {message.toCheck.join(', ')}.

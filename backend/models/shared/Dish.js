@@ -82,6 +82,13 @@ const DishSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Shown to clients once the chef has verified it; '' = not checked yet, so nothing is shown.
+    // `freezingSuitability` stays her own unverified note from the recipe file.
+    freezerLabel: {
+      type: String,
+      enum: ['', 'yes', 'no'],
+      default: '',
+    },
     reheatingInstructions: {
       type: String,
       default: '',

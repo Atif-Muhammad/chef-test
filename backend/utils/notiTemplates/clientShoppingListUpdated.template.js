@@ -1,6 +1,5 @@
-// "Menu Updated": Chef Missy changed something on a menu the client already submitted
-// (`what`: e.g. 'your shopping list', 'the date or time', 'your menu').
-module.exports = ({ client, visit, what = 'your menu' }) => {
+// Chef Missy changed a shopping list the client can already see (menu changes alone send no alert)
+module.exports = ({ client, visit }) => {
   const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'short',
     month: 'short',
@@ -10,12 +9,12 @@ module.exports = ({ client, visit, what = 'your menu' }) => {
   return {
     recipient: client?._id || visit.userId,
     recipientRole: 'client',
-    type: 'menu_updated',
-    title: 'Menu Updated',
+    type: 'shopping_list_updated',
+    title: 'Shopping List Updated',
     previewDate: visitDateFormatted,
     previewTime: (visit.arrivalWindow || '').trim(),
-    message: `Chef Missy updated ${what} for ${visitDateFormatted}. Tap to view your menu.`,
-    link: `/visits/${visit._id}`,
+    message: `Chef Missy updated your shopping list for ${visitDateFormatted}. Please check it before you shop.`,
+    link: `/visits/${visit._id}#shopping-list`,
     data: { visitId: visit._id, clientId: client?._id || visit.userId },
   };
 };

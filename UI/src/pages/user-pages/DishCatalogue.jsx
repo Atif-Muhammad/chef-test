@@ -1,70 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Clock, SlidersHorizontal, X } from 'lucide-react';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { SlidersHorizontal, X } from 'lucide-react';
 import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
-import {
-  HeartIcon,
-  SearchIcon,
-} from '../../components/shared/Icons';
+import { SearchIcon } from '../../components/shared/Icons';
 import CustomSelect from '../../components/shared/CustomSelect';
 import { DishCatalogueSkeleton } from '../../components/skeletons';
+import DishCard from '../../components/user-components/DishCard';
 import DishFilterDrawer from '../../components/user-components/DishFilterDrawer';
+import { allergensMatch } from '../../utils/allergens';
 import AgeFilterChips from '../../components/user-components/AgeFilterChips';
-import { ageLabel, matchesAgeFilter, AGE_BADGE_STYLE } from '../../utils/ageGroups';
+import { ageLabel, matchesAgeFilter } from '../../utils/ageGroups';
 
-// Helper to render tags with +N overflow when category tags > 4
-function renderTagsWithOverflow(tags, type = 'dietary') {
-  if (!tags || tags.length === 0) return null;
-  const isDietary = type === 'dietary';
-  const visible = tags.slice(0, 4);
-  const extraCount = tags.length - 4;
-
-  const badgeStyle = isDietary
-    ? { backgroundColor: '#ecfdf5', color: '#065f46', border: '1px solid #d1fae5' }
-    : { backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #dbeafe' };
-
-  const extraBadgeStyle = isDietary
-    ? { backgroundColor: '#e2f5ec', color: '#065f46', border: '1px solid #a7f3d0' }
-    : { backgroundColor: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe' };
-
-  return (
-    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
-      {visible.map((tag, idx) => (
-        <span
-          key={idx}
-          style={{
-            fontSize: '0.66rem',
-            padding: '2px 6px',
-            borderRadius: '4px',
-            fontWeight: 500,
-            display: 'inline-flex',
-            alignItems: 'center',
-            ...badgeStyle,
-          }}
-        >
-          {tag}
-        </span>
-      ))}
-      {extraCount > 0 && (
-        <span
-          title={tags.slice(4).join(', ')}
-          style={{
-            fontSize: '0.66rem',
-            padding: '2px 6px',
-            borderRadius: '4px',
-            fontWeight: 700,
-            cursor: 'default',
-            ...extraBadgeStyle,
-          }}
-        >
-          +{extraCount}
-        </span>
-      )}
-    </div>
-  );
-}
+// The last view, so Back to Menu returns to it. In memory only: a page reload starts fresh.
+let lastView = null;
 
 export default function DishCatalogue() {
   const [searchParams] = useSearchParams();
@@ -72,10 +22,12 @@ export default function DishCatalogue() {
   const searchParam = searchParams.get('search');
 
   const { user, cart, addToCart } = useAuth();
-  const [activeCategory, setActiveCategory] = useState(categoryParam || 'all');
-  const [search, setSearch] = useState(searchParam || '');
-  const [sortBy, setSortBy] = useState('newest');
-  const [viewMode, setViewMode] = useState('grid');
+  const comingBack = useNavigationType() === 'POP' || Boolean(useLocation().state?.back);
+  const [saved] = useState(() => (comingBack && lastView) || {});
+  const [activeCategory, setActiveCategory] = useState(saved.activeCategory || categoryParam || 'all');
+  const [search, setSearch] = useState(saved.search || searchParam || '');
+  const [sortBy, setSortBy] = useState(saved.sortBy || 'newest');
+  const [viewMode, setViewMode] = useState(saved.viewMode || 'grid');
   const [animatingFavId, setAnimatingFavId] = useState(null);
 
   // Right-side Drawer state & filters
@@ -83,11 +35,17 @@ export default function DishCatalogue() {
   const handleCloseDrawer = useCallback(() => {
     setIsDrawerOpen(false);
   }, []);
-  const [selectedCuisines, setSelectedCuisines] = useState([]);
-  const [selectedDietary, setSelectedDietary] = useState([]);
-  const [selectedSpice, setSelectedSpice] = useState('all'); // 'all' | 'none' | 'mild' | 'spicy'
-  const [selectedAges, setSelectedAges] = useState([]); // Kids age groups; empty = All Ages
-  const [excludedAllergens, setExcludedAllergens] = useState([]);
+  const [selectedCuisines, setSelectedCuisines] = useState(saved.selectedCuisines || []);
+  const [selectedDietary, setSelectedDietary] = useState(saved.selectedDietary || []);
+  const [selectedSpice, setSelectedSpice] = useState(saved.selectedSpice || 'all'); // 'all' | 'none' | 'mild' | 'spicy'
+  const [selectedAges, setSelectedAges] = useState(saved.selectedAges || []); // Kids age groups; empty = All Ages
+  const [excludedAllergens, setExcludedAllergens] = useState(saved.excludedAllergens || []);
+
+  const view = useRef();
+  view.current = { activeCategory, search, sortBy, viewMode, selectedCuisines, selectedDietary, selectedSpice, selectedAges, excludedAllergens };
+  useLayoutEffect(() => () => {
+    lastView = { ...view.current, scrollY: window.scrollY };
+  }, []);
 
   useEffect(() => {
     if (categoryParam) setActiveCategory(categoryParam);
@@ -98,13 +56,16 @@ export default function DishCatalogue() {
   }, [searchParam]);
 
   const queryClient = useQueryClient();
-  const dishesQuery = useQuery({ queryKey: ['/dishes', { search: search.trim(), limit: 500 }] });
+  const dishesQuery = useQuery({ queryKey: ['/dishes', { limit: 500 }] });
   const categoriesQuery = useQuery({ queryKey: ['/dishes/categories/all'] });
   const favouritesQuery = useQuery({ queryKey: ['/favourites'], enabled: !!user });
   const dishes = dishesQuery.data?.dishes || [];
   const categories = categoriesQuery.data?.categories || [];
   const favourites = new Set((favouritesQuery.data?.favourites || []).map((d) => d._id));
   const loading = dishesQuery.isLoading || categoriesQuery.isLoading;
+  useLayoutEffect(() => {
+    if (!loading) window.scrollTo(0, saved.scrollY || 0);
+  }, [loading, saved]);
 
   // Optimistic favourite toggle: update cache first, resync (and roll back on error) via refetch
   const toggleFavMutation = useMutation({
@@ -209,11 +170,10 @@ export default function DishCatalogue() {
         (activeCategory === 'dessert' && (catSlug === 'dessert' || catSlug.includes('dessert') || d.type === 'dessert' || d.category === 'dessert')) ||
         (activeCategory === 'main' && (catSlug === 'main' || catSlug.includes('main') || d.type === 'main' || d.category === 'main'));
 
-      // 2. Search query
-      const matchSearch =
-        !search.trim() ||
-        d.name.toLowerCase().includes(search.toLowerCase()) ||
-        d.description?.toLowerCase().includes(search.toLowerCase());
+      // 2. Search query (clients only ever receive the ingredients ticked as Key)
+      const matchSearch = [d.name, d.description, ...(d.ingredients || []).map((ing) => ing.name)].some((text) =>
+        (text || '').toLowerCase().includes(search.trim().toLowerCase())
+      );
 
       // 3. Cuisines (dish must match at least one selected cuisine if any selected)
       const dishCuisines = Array.isArray(d.cuisineTags)
@@ -254,12 +214,7 @@ export default function DishCatalogue() {
       const matchKidsAge = activeCategory !== 'kids' || matchesAgeFilter(d, selectedAges);
 
       // 7. Allergens to Exclude
-      const dishAllergens = (Array.isArray(d.allergens) ? d.allergens : []).map((a) =>
-        a.toLowerCase()
-      );
-      const matchAllergens =
-        excludedAllergens.length === 0 ||
-        !excludedAllergens.some((ea) => dishAllergens.includes(ea.toLowerCase()));
+      const matchAllergens = !(d.allergens || []).some((a) => excludedAllergens.some((ea) => allergensMatch(ea, a)));
 
       return (
         matchCat &&
@@ -746,11 +701,10 @@ export default function DishCatalogue() {
             boxShadow: 'none',
           }}
         >
-          <h3 style={{ fontSize: '1rem', color: '#1a1814', marginBottom: '6px', fontWeight: 600 }}>No Dishes Found</h3>
           <p style={{ fontSize: '0.78rem', color: 'var(--color-text-muted, #716c62)', marginBottom: '16px' }}>
             {dishes.length === 0
               ? 'No dishes have been added to the catalogue yet.'
-              : 'No dishes match your active filter criteria. Try resetting your search or filters.'}
+              : 'No matching dishes found. Try a different search or adjust your filters.'}
           </p>
           {dishes.length > 0 && (
             <button
@@ -781,267 +735,18 @@ export default function DishCatalogue() {
             gap: '16px',
           }}
         >
-          {filteredDishes.map((dish) => {
-            const isFav = favourites.has(dish._id);
-            const inCart = isSelectedInCart(dish._id);
-            const dishCuisines = Array.isArray(dish.cuisineTags) ? dish.cuisineTags : dish.cuisine ? [dish.cuisine] : [];
-            const dishDietary = Array.isArray(dish.dietaryTags) ? dish.dietaryTags : dish.dietary ? [dish.dietary] : [];
-
-            return (
-              <div
-                key={dish._id}
-                className={viewMode === 'list' ? 'user-dish-card-list-mode' : ''}
-                style={{
-                  backgroundColor: '#ffffff',
-                  borderRadius: '8px',
-                  border: '1px solid var(--color-border, #ece7de)',
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: viewMode === 'grid' ? 'column' : undefined,
-                  boxShadow: 'none',
-                  transition: 'border-color 0.15s ease',
-                  height: viewMode === 'grid' ? '100%' : 'auto',
-                }}
-              >
-                {/* Thumbnail Container */}
-                <div
-                  className="dish-thumb"
-                  style={{
-                    height: viewMode === 'grid' ? '160px' : '140px',
-                    width: viewMode === 'grid' ? '100%' : '180px',
-                    position: 'relative',
-                    backgroundColor: '#f5eee3',
-                    flexShrink: 0,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <img
-                    src={dish.photoUrl || '/assets/dish-placeholder.svg'}
-                    alt={dish.name}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    onError={(e) => {
-                      e.target.src = '/assets/dish-placeholder.svg';
-                    }}
-                  />
-
-                  {/* Personal Favourite Heart */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFav(dish._id);
-                    }}
-                    title={isFav ? 'Remove from favourites' : 'Save to favourites'}
-                    style={{
-                      position: 'absolute',
-                      top: '8px',
-                      right: '8px',
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '50%',
-                      backgroundColor: isFav ? 'rgba(255, 255, 255, 0.98)' : 'rgba(255, 255, 255, 0.92)',
-                      border: `1px solid ${isFav ? '#fca5a5' : '#ece7de'}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      color: isFav ? '#dc2626' : '#9ca3af',
-                      boxShadow: 'none',
-                      transition: 'transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275), border-color 0.2s ease',
-                      transform: animatingFavId === dish._id ? 'scale(1.2)' : 'scale(1)',
-                    }}
-                  >
-                    <HeartIcon
-                      filled={isFav}
-                      animating={animatingFavId === dish._id}
-                      size={15}
-                      color="#dc2626"
-                    />
-                  </button>
-
-                  {/* Time-Intensive Badge overlay */}
-                  {dish.isTimeIntensive && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: '8px',
-                        left: '8px',
-                        backgroundColor: 'rgba(180, 83, 9, 0.94)',
-                        color: '#ffffff',
-                        fontSize: '0.67rem',
-                        fontWeight: 600,
-                        padding: '2px 7px',
-                        borderRadius: '3px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                        boxShadow: 'none',
-                      }}
-                    >
-                      Extra Prep Time
-                    </span>
-                  )}
-                </div>
-
-                {/* Card Body */}
-                <div
-                  style={{
-                    padding: '14px 16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    flex: 1,
-                    minWidth: 0,
-                  }}
-                >
-                  {/* Meta Badges Row */}
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
-                    <span
-                      style={{
-                        fontSize: '0.68rem',
-                        padding: '2px 7px',
-                        borderRadius: '3px',
-                        backgroundColor: '#f5eee3',
-                        color: '#594f42',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {dish.type === 'kids' || dish.category === 'kids'
-                        ? 'Kids'
-                        : dish.type === 'dessert' || dish.category === 'dessert'
-                        ? 'Dessert'
-                        : dish.type === 'soup' || dish.category === 'soup'
-                        ? 'Soup'
-                        : dish.type === 'side' || dish.category === 'side' || dish.type === 'starter'
-                        ? 'Side'
-                        : 'Main'}
-                    </span>
-
-
-                    {ageLabel(dish) && <span style={{ ...AGE_BADGE_STYLE, fontSize: '0.68rem', padding: '2px 7px' }}>{ageLabel(dish)}</span>}
-
-                    {/* Admin-matched Spice Level Icon Badge */}
-                    {dish.spiceLevel && dish.spiceLevel !== 'none' && (
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          padding: '2px 7px',
-                          borderRadius: '3px',
-                          backgroundColor: dish.spiceLevel === 'spicy' ? '#fee2e2' : '#fef3c7',
-                          color: dish.spiceLevel === 'spicy' ? '#b91c1c' : '#92400e',
-                          fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <img
-                          src={dish.spiceLevel === 'spicy' ? '/assets/spice-spicy.png' : '/assets/spice-mild.png'}
-                          alt={dish.spiceLevel}
-                          style={{ width: '12px', height: '12px', objectFit: 'contain' }}
-                        />
-                        <span style={{ textTransform: 'capitalize' }}>{dish.spiceLevel}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Dish Name */}
-                  <h3
-                    style={{
-                      fontSize: '0.96rem',
-                      color: '#1a1814',
-                      margin: '0 0 6px',
-                      fontWeight: 700,
-                      lineHeight: 1.3,
-                      fontFamily: 'var(--font-heading)',
-                    }}
-                  >
-                    <Link
-                      to={`/dishes/${dish._id}`}
-                      style={{
-                        color: 'inherit',
-                        textDecoration: 'none',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 1,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {dish.name}
-                    </Link>
-                  </h3>
-
-                  {/* Dietary & Cuisine Tags with +N overflow when > 4 for each category */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '8px' }}>
-                    {renderTagsWithOverflow(dishDietary, 'dietary')}
-                    {renderTagsWithOverflow(dishCuisines, 'cuisine')}
-                  </div>
-
-                  {/* Dish Description with Strict 2-Line Height Clamp */}
-                  <p
-                    style={{
-                      fontSize: '0.78rem',
-                      color: '#716c62',
-                      lineHeight: 1.45,
-                      margin: '0 0 10px',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      height: '2.9em',
-                    }}
-                    title={dish.description}
-                  >
-                    {dish.description || 'Freshly prepared by Chef Missy.'}
-                  </p>
-
-                  {/* Action Footer */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginTop: 'auto',
-                      paddingTop: '10px',
-                      borderTop: '1px solid #f6f3ed',
-                    }}
-                  >
-                    <Link
-                      to={`/dishes/${dish._id}`}
-                      style={{
-                        fontSize: '0.76rem',
-                        color: '#2e3b12',
-                        fontWeight: 600,
-                        textDecoration: 'none',
-                      }}
-                    >
-                      View Details
-                    </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => addToCart(dish)}
-                      style={{
-                        backgroundColor: inCart ? '#eef3e9' : '#2e3b12',
-                        color: inCart ? '#2e3b12' : '#ffffff',
-                        border: inCart ? '1px solid #2e3b12' : 'none',
-                        borderRadius: '4px',
-                        padding: '5px 12px',
-                        fontSize: '0.76rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.12s ease',
-                        boxShadow: 'none',
-                      }}
-                    >
-                      {inCart ? '✓ Added' : '+ Add to Menu'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          {filteredDishes.map((dish) => (
+            <DishCard
+              key={dish._id}
+              dish={dish}
+              list={viewMode === 'list'}
+              isFav={favourites.has(dish._id)}
+              favAnimating={animatingFavId === dish._id}
+              onToggleFav={() => toggleFav(dish._id)}
+              inCart={isSelectedInCart(dish._id)}
+              onSelect={() => addToCart(dish)}
+            />
+          ))}
         </div>
       )}
 

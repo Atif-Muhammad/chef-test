@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, CheckCheck, Clock, Calendar, ArrowRight, RefreshCw, Package } from 'lucide-react';
+import { Bell, Check, CheckCheck, Clock, Calendar, ArrowRight, RefreshCw } from 'lucide-react';
 import api from '../../config/shared/api';
 
 export default function UserNotifications() {
@@ -11,9 +11,11 @@ export default function UserNotifications() {
   const queryClient = useQueryClient();
   const notificationsQuery = useQuery({
     queryKey: ['/notifications', { limit: 50, unreadOnly: filter === 'unread' }],
+    placeholderData: keepPreviousData,
   });
   const notifications = notificationsQuery.data?.notifications || [];
   const unreadCount = notificationsQuery.data?.unreadCount || 0;
+  const totalCount = notificationsQuery.data?.total || 0; // same on both tabs
   const loading = notificationsQuery.isLoading;
   const fetchNotifications = () => notificationsQuery.refetch();
 
@@ -100,7 +102,7 @@ export default function UserNotifications() {
                   fontWeight: 700,
                 }}
               >
-                {unreadCount} new
+                {unreadCount} unread
               </span>
             )}
           </h1>
@@ -126,23 +128,6 @@ export default function UserNotifications() {
             <RefreshCw size={12} className={loading ? 'spin' : ''} />
             <span className="user-btn-text">Refresh</span>
           </button>
-
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              disabled={actionLoading}
-              className="user-action-btn"
-              title="Mark all as read"
-              style={{
-                opacity: actionLoading ? 0.7 : 1,
-                padding: '0 10px',
-              }}
-            >
-              <CheckCheck size={13} />
-              <span className="user-btn-text">Mark read</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -172,7 +157,7 @@ export default function UserNotifications() {
             transition: 'all 0.15s ease',
           }}
         >
-          All Notifications ({notifications.length})
+          All ({totalCount})
         </button>
         <button
           type="button"
@@ -193,7 +178,7 @@ export default function UserNotifications() {
             gap: '5px',
           }}
         >
-          <span>Unread Only</span>
+          <span>Unread</span>
           {unreadCount > 0 && (
             <span
               style={{
@@ -209,6 +194,30 @@ export default function UserNotifications() {
             </span>
           )}
         </button>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            disabled={actionLoading}
+            style={{
+              marginLeft: 'auto',
+              padding: '5px 4px',
+              border: 'none',
+              backgroundColor: 'transparent',
+              color: 'var(--color-primary, #2e3b12)',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              opacity: actionLoading ? 0.6 : 1,
+            }}
+          >
+            <CheckCheck size={13} /> Mark All as Read
+          </button>
+        )}
       </div>
 
       {/* Notifications List */}
@@ -268,7 +277,7 @@ export default function UserNotifications() {
           </h3>
           <p style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)', margin: 0, maxWidth: '400px', marginLeft: 'auto', marginRight: 'auto' }}>
             {filter === 'unread'
-              ? 'You have viewed all your notifications. Switch to "All Notifications" to review past updates.'
+              ? 'You have viewed all your notifications. Switch to "All" to review past updates.'
               : 'New updates from Chef Missy will appear here.'}
           </p>
         </div>
@@ -347,7 +356,7 @@ export default function UserNotifications() {
                         }}
                       >
                         <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: '#dc2626' }} />
-                        New
+                        Unread
                       </span>
                     )}
                   </div>
@@ -395,7 +404,7 @@ export default function UserNotifications() {
                       color: 'var(--color-primary, #2e3b12)',
                     }}
                   >
-                    <span>View Menu</span>
+                    <span>View Details</span>
                     <ArrowRight size={11} />
                   </div>
                 )}

@@ -28,7 +28,7 @@ export function convert24To12(timeStr) {
 }
 
 // Convert "4:00 PM" or "16:00" to "16:00" for standard HTML time input
-export function parseTo24Time(timeStr, defaultTime = '16:00') {
+export function parseTo24Time(timeStr, defaultTime = '10:00') {
   if (!timeStr || typeof timeStr !== 'string') return defaultTime;
   const trimmed = timeStr.trim();
 

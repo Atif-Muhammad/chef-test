@@ -30,6 +30,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import api from '../../config/shared/api';
 import { formatLocalDate } from '../../utils/formatters';
+import { shrinkPhoto } from '../../utils/images';
 
 const DIETARY_PRESETS = [
   'Vegetarian',
@@ -44,13 +45,14 @@ const DIETARY_PRESETS = [
 
 const DEFAULT_FALLBACK_ALLERGENS = [
   'Gluten',
-  'Dairy',
+  'Wheat',
+  'Milk',
   'Shellfish',
   'Fish',
   'Eggs',
   'Peanuts',
   'Tree Nuts',
-  'Soy',
+  'Soya',
   'Sesame',
   'Celery',
   'Mustard',
@@ -224,17 +226,12 @@ export default function Profile() {
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage('Image size must be less than 5MB.');
-      return;
-    }
-
     setErrorMessage('');
     setSavedMessage('');
 
     try {
       const data = new FormData();
-      data.append('photo', file);
+      data.append('photo', await shrinkPhoto(file));
 
       const res = await photoMutation.mutateAsync(data);
 
@@ -244,7 +241,7 @@ export default function Profile() {
       setSavedMessage('Profile photo updated successfully.');
       setTimeout(() => setSavedMessage(''), 4000);
     } catch (err) {
-      setErrorMessage(err.response?.data?.message || 'Failed to upload profile photo.');
+      setErrorMessage(err.response?.data?.message || err.message || 'Failed to upload profile photo.');
     } finally {
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -1514,7 +1511,7 @@ export default function Profile() {
                           borderRadius: '2px',
                         }}
                       >
-                        30+ min
+                        Extra Prep Time
                       </span>
                     )}
                   </div>

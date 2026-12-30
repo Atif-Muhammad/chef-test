@@ -38,7 +38,7 @@ const sections = [
     heading: 'Pricing and payment',
     paragraphs: [
       'Prices, ingredient costs and payment terms are agreed with Chef Missy directly before your booking. Nothing in the app is a charge unless it has been agreed with you.',
-      'You normally buy the ingredients yourself using the shopping list provided. Grocery shopping by Chef Missy is an optional service for an extra AED 50, and the cost of groceries is charged separately.',
+      'You normally buy the ingredients yourself using the shopping list provided. Grocery shopping by Chef Missy is available for an additional fee. The cost of groceries is separate.',
     ],
   },
   {

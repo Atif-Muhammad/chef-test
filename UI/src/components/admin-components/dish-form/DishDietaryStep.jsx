@@ -4,7 +4,9 @@ import FormInput from '../../shared/FormInput';
 import TagInput from '../../shared/TagInput';
 import ToggleSwitch from '../../shared/ToggleSwitch';
 import AllergenSelector from '../../shared/AllergenSelector';
+import CustomSelect from '../../shared/CustomSelect';
 import { SnowflakeIcon } from '../../shared/Icons';
+import { FREEZER_LABELS } from '../../../utils/freezer';
 
 /**
  * One titled block of the step. Collapsible blocks show a one-line summary while closed,
@@ -133,7 +135,7 @@ export default function DishDietaryStep({
       <Section
         title="Menu labels"
         audience="Clients see this"
-        description="Shown on the dish card and used by the menu filters."
+        description="Shown to clients with the dish."
       >
         <ToggleSwitch
           id="isTimeIntensive"
@@ -143,6 +145,14 @@ export default function DishDietaryStep({
           onChange={(val) => onFieldChange('isTimeIntensive', val)}
           badge={<><Clock size={12} color="#92400e" style={{ flexShrink: 0 }} /> Max 2 / Menu</>}
           badgeColor="warning"
+          optional
+        />
+        <CustomSelect
+          label="Freezer label"
+          id="freezerLabel"
+          value={formData.freezerLabel || ''}
+          onChange={(value) => onFieldChange('freezerLabel', value)}
+          options={[{ value: '', label: 'Not checked yet (clients see nothing)' }, ...Object.entries(FREEZER_LABELS).map(([value, label]) => ({ value, label }))]}
           optional
         />
         <TagInput
@@ -160,7 +170,7 @@ export default function DishDietaryStep({
       <Section
         title="Chef notes"
         audience="Only you see this"
-        description="Freezing, nutrition and storage notes for your own reference. Clients see one shared storage message instead."
+        description="Freezing, nutrition and storage notes for your own reference."
         summary={chefSummary}
         collapsible
         defaultOpen={false}
@@ -168,10 +178,10 @@ export default function DishDietaryStep({
         <ToggleSwitch
           id="freezingSuitability"
           label="Suitable for Freezing"
-          description="Keeps its texture and flavour in a home freezer."
+          description="Your own note from the recipe file. Clients only see the freezer label above."
           checked={Boolean(formData.freezingSuitability)}
           onChange={(val) => onFieldChange('freezingSuitability', val)}
-          badge={formData.freezingSuitability ? <><SnowflakeIcon size={12} color="#065f46" /> Freezer Safe</> : ''}
+          badge={formData.freezingSuitability ? <><SnowflakeIcon size={12} color="#065f46" /> Freezes well</> : ''}
           badgeColor="primary"
           optional
         />

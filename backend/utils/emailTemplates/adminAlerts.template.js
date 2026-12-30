@@ -17,7 +17,7 @@ function menuChanged({ client, visit, dishes, changes }) {
 Chef Missy,
 
 ${who(client)} changed their menu for ${longDate(visit.visitDate)} (${visit.arrivalWindow || 'time slot to be confirmed'}).
-It is back to Pending Review.
+It is back to Pending Approval.
 
 What changed:
 ${list(changes)}
@@ -54,28 +54,8 @@ Private Chef Missy System
   };
 }
 
-/** The client asked to move their booking to another date. */
-function dateRequest({ client, visit, request }) {
-  return {
-    subject: `[New Date Requested] ${client?.name || 'Client'} - ${longDate(request.preferredDate)}`,
-    text: `
-Chef Missy,
-
-${who(client)} would like to move their booking.
-
-Now: ${longDate(visit.visitDate)} (${visit.arrivalWindow || 'time slot to be confirmed'})
-Asks for: ${longDate(request.preferredDate)} (${request.preferredSlot})
-${request.message ? `Note: "${request.message}"\n` : ''}
-The current date stays reserved until you decide. Accept or decline here:
-${bookingLink(visit)}
-
-Private Chef Missy System
-`.trim(),
-  };
-}
-
-/** The client added, removed or edited allergies or dietary preferences on their profile. */
-function dietaryUpdate({ client, allergies, preferences }) {
+/** The client added, removed or edited allergies, dietary preferences or special requests on their profile. */
+function dietaryUpdate({ client, allergies, preferences, requestsChanged }) {
   const block = (title, diff, now) =>
     diff
       ? `${title}
@@ -84,13 +64,13 @@ function dietaryUpdate({ client, allergies, preferences }) {
   Now: ${now.length ? now.join(', ') : 'none'}`
       : '';
   return {
-    subject: `[Allergy Update] ${client?.name || 'Client'}`,
+    subject: `[${allergies ? 'Allergy Update' : preferences ? 'Dietary Update' : 'Special Request Update'}] ${client?.name || 'Client'}`,
     text: `
 Chef Missy,
 
-${who(client)} updated their dietary requirements.
+${who(client)} updated their profile.
 
-${[block('Allergies', allergies, client.allergies || []), block('Dietary preferences', preferences, client.dietaryPreferences || [])].filter(Boolean).join('\n\n')}
+${[block('Allergies', allergies, client.allergies || []), block('Dietary preferences', preferences, client.dietaryPreferences || []), requestsChanged ? `Special requests\n  Now: ${client.specialRequests || 'none'}` : ''].filter(Boolean).join('\n\n')}
 
 Please check upcoming menus for this family. Open the client profile:
 ${clientLink(client)}
@@ -100,4 +80,4 @@ Private Chef Missy System
   };
 }
 
-module.exports = { menuChanged, changeRequest, dateRequest, dietaryUpdate };
+module.exports = { menuChanged, changeRequest, dietaryUpdate };

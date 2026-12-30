@@ -86,7 +86,7 @@ export default function IngredientsEditor({
           <span style={{ display: 'block', fontSize: '0.68rem', color: keyCount ? '#2e3b12' : 'var(--color-text-muted, #716c62)', marginTop: '3px' }}>
             {keyCount
               ? `Key: clients see only the ${keyCount} ticked ingredient name${keyCount === 1 ? '' : 's'}. Allergens and shopping lists still use every line.`
-              : 'Key: tick the main ingredients clients should see. While none are ticked, clients see every ingredient name.'}
+              : 'Key: tick the main ingredients clients should see. While none are ticked, clients see no ingredients.'}
           </span>
           {error && (
             <span style={{ fontSize: '0.72rem', color: 'var(--color-danger)', fontWeight: 600, display: 'block', marginTop: '4px' }}>

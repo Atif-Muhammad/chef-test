@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import api from '../../config/shared/api';
 import Card from '../../components/shared/Card';
@@ -12,13 +12,15 @@ import StepProgressBar from '../../components/shared/StepProgressBar';
 import DishBasicStep from '../../components/admin-components/dish-form/DishBasicStep';
 import DishDietaryStep from '../../components/admin-components/dish-form/DishDietaryStep';
 import DishRecipeStep from '../../components/admin-components/dish-form/DishRecipeStep';
+import { shrinkPhoto } from '../../utils/images';
 
 export default function DishForm() {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = Boolean(id);
+  const [searchParams] = useSearchParams();
 
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(isEdit && searchParams.get('step') === '3' ? 3 : 1); // Private Recipes opens the recipe step
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -41,6 +43,7 @@ export default function DishForm() {
     storageDuration: '',
     storageInstructions: '',
     freezingSuitability: false,
+    freezerLabel: '',
     reheatingInstructions: '',
     cookingInstructions: '',
     photoUrl: '',
@@ -108,6 +111,7 @@ export default function DishForm() {
       storageDuration: d.storageDuration || '',
       storageInstructions: d.storageInstructions || '',
       freezingSuitability: Boolean(d.freezingSuitability),
+      freezerLabel: d.freezerLabel || '',
       reheatingInstructions: d.reheatingInstructions || '',
       cookingInstructions: d.cookingInstructions || '',
       photoUrl: d.photoUrl || '',
@@ -132,6 +136,7 @@ export default function DishForm() {
   // Save dish, then sync photos to /uploads/[dish-name]/ (deletes removed files on disk)
   const saveMutation = useMutation({
     mutationFn: async ({ payload, keepPhotos, newFiles }) => {
+      const photosToSend = await Promise.all(newFiles.map(shrinkPhoto)); // first, so a bad photo doesn't leave a half-saved dish
       let savedDishId = id;
       if (isEdit) {
         await api.put(`/admin/dishes/${id}`, payload);
@@ -142,7 +147,7 @@ export default function DishForm() {
       if (savedDishId && (newFiles.length > 0 || isEdit)) {
         const photoFormData = new FormData();
         photoFormData.append('keepPhotos', JSON.stringify(keepPhotos));
-        newFiles.forEach((f) => {
+        photosToSend.forEach((f) => {
           photoFormData.append('photos', f);
         });
         await api.post(`/admin/dishes/${savedDishId}/photos`, photoFormData, {
@@ -349,6 +354,7 @@ export default function DishForm() {
         storageDuration: (formData.storageDuration || '').trim(),
         storageInstructions: (formData.storageInstructions || '').trim(),
         freezingSuitability: Boolean(formData.freezingSuitability),
+        freezerLabel: formData.freezerLabel || '',
         reheatingInstructions: (formData.reheatingInstructions || '').trim(),
         cookingInstructions: (formData.cookingInstructions || '').trim(),
         ingredients: ingredients

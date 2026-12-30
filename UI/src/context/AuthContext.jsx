@@ -18,6 +18,7 @@ export function AuthProvider({ children }) {
     setSessionExpired(false);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== '/auth/me' });
     setUser(nextUser);
+    localStorage.setItem('pcm_session', Date.now()); // tells the other open tabs
   };
 
   // Session over (tokens expired, or signed out in another tab): forget the user and everything loaded for
@@ -33,6 +34,20 @@ export function AuthProvider({ children }) {
       }),
     [queryClient]
   );
+  // All tabs share one sign-in. When another tab signs in or out, this one would keep its old page and load
+  // the new account's data into it (a client page showing admin alerts), so switch it to that account.
+  useEffect(() => {
+    const onStorage = async (e) => {
+      if (e.key !== 'pcm_session') return;
+      const next = await api.get('/auth/me').then((res) => res.data.user, () => undefined);
+      const key = (u) => (u ? `${u.role}:${u.id || u._id}` : '');
+      if (next === undefined || key(next) === key(queryClient.getQueryData(['/auth/me'])?.user)) return;
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== '/auth/me' });
+      queryClient.setQueryData(['/auth/me'], { user: next });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [queryClient]);
   // Back/forward can bring back a frozen page from memory: check the session again before trusting it
   useEffect(() => {
     const recheck = (e) => e.persisted && queryClient.invalidateQueries({ queryKey: ['/auth/me'] });

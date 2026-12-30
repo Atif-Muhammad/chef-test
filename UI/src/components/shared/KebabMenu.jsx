@@ -11,6 +11,7 @@ export default function KebabMenu({
   items = [],
   align = 'right',
   ariaLabel = 'Row actions',
+  label = '', // text button ("More") instead of the three dots
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, bottom: 0, left: 0, right: 0, openUpwards: false });
@@ -63,7 +64,9 @@ export default function KebabMenu({
     };
 
     const handleEscape = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // inside a dialog, close only the menu
+      setOpen(false);
     };
 
     const handleScrollOrResize = () => {
@@ -95,11 +98,13 @@ export default function KebabMenu({
         ref={buttonRef}
         type="button"
         onClick={handleToggle}
-        aria-label={ariaLabel}
+        aria-label={label ? undefined : ariaLabel}
+        aria-haspopup="true"
+        aria-expanded={open}
         title={ariaLabel}
         style={{
-          width: '26px',
-          height: '26px',
+          width: label ? 'auto' : '26px',
+          height: label ? '30px' : '26px',
           borderRadius: '4px',
           border: '1px solid #e7e2d8',
           backgroundColor: open ? '#ede8df' : '#ffffff',
@@ -108,7 +113,11 @@ export default function KebabMenu({
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
-          padding: 0,
+          padding: label ? '0 12px' : 0,
+          gap: '4px',
+          fontFamily: 'inherit',
+          fontSize: '0.76rem',
+          fontWeight: 600,
           boxShadow: 'none',
           transition: 'all 0.12s ease',
         }}
@@ -119,6 +128,7 @@ export default function KebabMenu({
           if (!open) e.currentTarget.style.backgroundColor = '#ffffff';
         }}
       >
+        {label}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
           <circle cx="12" cy="5" r="2" />
           <circle cx="12" cy="12" r="2" />

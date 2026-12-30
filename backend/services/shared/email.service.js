@@ -78,14 +78,13 @@ async function sendAdminEmail(message) {
   return send(recipients.join(', '), message);
 }
 const sendAdminMenuChanged = (data) => sendAdminEmail(withBookingSubject(adminAlerts.menuChanged(data), data.visit));
-const sendAdminDateRequest = (data) => sendAdminEmail(withBookingSubject(adminAlerts.dateRequest(data), data.visit));
 const sendAdminChangeRequest = (data) => sendAdminEmail(withBookingSubject(adminAlerts.changeRequest(data), data.visit));
 const sendAdminDietaryUpdate = (data) => sendAdminEmail(adminAlerts.dietaryUpdate(data));
 
 const sendVisitReminder = (user, visit) => send(user.email, withBooking(emailTemplates.visitReminder({ user, visit }), visit));
 
-const sendVisitStatusUpdateEmail = (user, visit, updateType, extra = {}) =>
-  send(user.email, withBooking(emailTemplates.visitStatusUpdate({ user, visit, updateType, ...extra }), visit));
+const sendVisitStatusUpdateEmail = (user, visit, updateType) =>
+  send(user.email, withBooking(emailTemplates.visitStatusUpdate({ user, visit, updateType }), visit));
 
 const sendShoppingListSharedEmail = (user, visit, shoppingList) =>
   send(user.email, withBooking(emailTemplates.shoppingListShared({ user, visit, shoppingList }), visit));
@@ -105,7 +104,6 @@ module.exports = {
   sendAdminNewOrderAlert,
   sendAdminMenuChanged,
   sendAdminChangeRequest,
-  sendAdminDateRequest,
   sendAdminDietaryUpdate,
   sendVisitReminder,
   sendVisitStatusUpdateEmail,

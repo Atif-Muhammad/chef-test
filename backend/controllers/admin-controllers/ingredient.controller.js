@@ -1,5 +1,5 @@
 const Ingredient = require('../../models/shared/Ingredient');
-const { SHOPPING_GROUPS, classifyIngredient, legacyGroup } = require('../../services/shared/shoppingGroups');
+const { SHOPPING_GROUPS, classifyIngredient } = require('../../services/shared/shoppingGroups');
 
 const SHOPPING_UNITS = ['', 'pcs', 'tin', 'pack', 'bunch'];
 
@@ -48,7 +48,7 @@ const withEffective = (ing) => {
     ...obj,
     effectiveGroup: effective.group,
     effectivePantry: effective.isPantry,
-    groupIsGuessed: !legacyGroup(obj.category),
+    groupIsGuessed: !SHOPPING_GROUPS.includes(obj.category),
     pantryIsGuessed: typeof obj.isPantry !== 'boolean',
   };
 };

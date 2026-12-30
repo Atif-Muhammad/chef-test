@@ -6,7 +6,8 @@ import api from '../../config/shared/api';
 import { useAuth } from '../../context/AuthContext';
 import { ageLabel } from '../../utils/ageGroups';
 import { DishDetailSkeleton } from '../../components/skeletons';
-import KeyIngredients, { STORAGE_MESSAGE } from '../../components/user-components/KeyIngredients';
+import KeyIngredients from '../../components/user-components/KeyIngredients';
+import { FREEZER_LABELS } from '../../utils/freezer';
 import {
   SparkleIcon,
   WarningIcon,
@@ -70,6 +71,9 @@ export default function DishDetail() {
   const { user, cart, addToCart } = useAuth();
   const [similarDishes, setSimilarDishes] = useState([]);
   const [isFavAnimating, setIsFavAnimating] = useState(false);
+
+  // Open each dish from the top, however far down the menu it was picked
+  useEffect(() => { window.scrollTo(0, 0); }, [id]);
 
   const queryClient = useQueryClient();
   const dishQuery = useQuery({ queryKey: [`/dishes/${id}`] });
@@ -231,7 +235,7 @@ export default function DishDetail() {
         <p style={{ color: 'var(--color-text-muted, #716c62)', fontSize: '0.8rem', marginBottom: '16px' }}>
           We could not find the dish you were looking for. It may have been retired or made private.
         </p>
-        <Link to="/catalogue">
+        <Link to="/catalogue" state={{ back: true }}>
           <button
             style={{
               padding: '6px 16px',
@@ -274,16 +278,16 @@ export default function DishDetail() {
 
   // Content availability flags for perfect alignment
   const hasNotes = Boolean(currentDish.description && currentDish.description.trim());
-  const hasStorage = true; // shared storage message (per-dish storage notes stay private to the chef)
+  const freezerText = FREEZER_LABELS[currentDish.freezerLabel]; // nothing shown until Chef Missy has checked the dish
   const hasIngredients = Array.isArray(dishIngredients) && dishIngredients.length > 0;
-  const hasLeftDetails = hasNotes || hasStorage;
+  const hasLeftDetails = hasNotes || Boolean(freezerText);
 
   return (
     <div className="user-page-container">
       {/* Breadcrumb Navigation Bar (Flat, No Shadows) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: '#655e53', flexWrap: 'wrap' }}>
-          <Link to="/catalogue" style={{ color: 'inherit', textDecoration: 'none' }}>
+          <Link to="/catalogue" state={{ back: true }} style={{ color: 'inherit', textDecoration: 'none' }}>
             Browse Menu
           </Link>
           <span>&rsaquo;</span>
@@ -293,7 +297,7 @@ export default function DishDetail() {
         </div>
 
         <Link
-          to="/catalogue"
+          to="/catalogue" state={{ back: true }}
           style={{
             fontSize: '0.74rem',
             color: '#2e3b12',
@@ -424,45 +428,41 @@ export default function DishDetail() {
               )}
 
               {/* Admin-matched Spice Level Icon */}
-              <span
-                style={{
-                  fontSize: '0.72rem',
-                  padding: '2px 8px',
-                  borderRadius: '4px',
-                  backgroundColor:
-                    currentDish.spiceLevel === 'spicy'
-                      ? '#fee2e2'
-                      : currentDish.spiceLevel === 'mild'
-                      ? '#fef3c7'
-                      : '#fbf9f5',
-                  color:
-                    currentDish.spiceLevel === 'spicy'
-                      ? '#b91c1c'
-                      : currentDish.spiceLevel === 'mild'
-                      ? '#92400e'
-                      : '#594f42',
-                  border: '1px solid #ede8df',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <img
-                  src={
-                    currentDish.spiceLevel === 'spicy'
-                      ? '/assets/spice-spicy.png'
-                      : currentDish.spiceLevel === 'mild'
-                      ? '/assets/spice-mild.png'
-                      : '/assets/no-spice.png'
-                  }
-                  alt={currentDish.spiceLevel || 'None'}
-                  style={{ width: '13px', height: '13px', objectFit: 'contain' }}
-                />
-                <span style={{ textTransform: 'capitalize' }}>
-                  Spice: {currentDish.spiceLevel || 'None'}
+              {['mild', 'spicy'].includes(currentDish.spiceLevel) && (
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                    backgroundColor:
+                      currentDish.spiceLevel === 'spicy'
+                        ? '#fee2e2'
+                        : '#fef3c7',
+                    color:
+                      currentDish.spiceLevel === 'spicy'
+                        ? '#b91c1c'
+                        : '#92400e',
+                    border: '1px solid #ede8df',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <img
+                    src={
+                      currentDish.spiceLevel === 'spicy'
+                        ? '/assets/spice-spicy.png'
+                        : '/assets/spice-mild.png'
+                    }
+                    alt={currentDish.spiceLevel}
+                    style={{ width: '13px', height: '13px', objectFit: 'contain' }}
+                  />
+                  <span style={{ textTransform: 'capitalize' }}>
+                    Spice: {currentDish.spiceLevel}
+                  </span>
                 </span>
-              </span>
+              )}
             </div>
 
             {/* Dish Title */}
@@ -611,7 +611,7 @@ export default function DishDetail() {
             </div>
           </div>
 
-          {/* Call-to-Action Buttons (Add to Menu & Favourites) */}
+          {/* Call-to-Action Buttons (Select & Favourites) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <button
               onClick={() => addToCart(currentDish)}
@@ -629,7 +629,7 @@ export default function DishDetail() {
                 transition: 'all 0.12s ease',
               }}
             >
-              {inCart ? '✓ Added' : '+ Add to Menu'}
+              {inCart ? '✓ Selected' : '+ Select'}
             </button>
 
             <button
@@ -672,7 +672,7 @@ export default function DishDetail() {
             alignItems: 'stretch',
           }}
         >
-          {/* Left Details Column: Chef's Culinary Notes + Storage Guidance */}
+          {/* Left Details Column: Chef's Culinary Notes + freezer label */}
           {hasLeftDetails && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }}>
               {/* Description / Chef's Culinary Notes Card (Hidden if not provided by admin) */}
@@ -684,7 +684,7 @@ export default function DishDetail() {
                     border: '1px solid var(--color-border, #ece7de)',
                     padding: '18px 20px',
                     boxShadow: 'none',
-                    flex: hasStorage ? 'none' : 1,
+                    flex: freezerText ? 'none' : 1,
                   }}
                 >
                   <h3
@@ -704,8 +704,8 @@ export default function DishDetail() {
                 </div>
               )}
 
-              {/* Storage & Reheating Instructions Card */}
-              {hasStorage && (
+              {/* Freezer label */}
+              {freezerText && (
                 <div
                   style={{
                     backgroundColor: '#ffffff',
@@ -717,9 +717,9 @@ export default function DishDetail() {
                   }}
                 >
                   <h4 style={{ fontSize: '0.88rem', color: '#2e3b12', margin: '0 0 8px', fontWeight: 700 }}>
-                    Storage &amp; Reheating
+                    Freezing
                   </h4>
-                  <p style={{ fontSize: '0.8rem', color: '#655e53', lineHeight: 1.55, margin: 0 }}>{STORAGE_MESSAGE}</p>
+                  <p style={{ fontSize: '0.8rem', color: '#655e53', lineHeight: 1.55, margin: 0 }}>{freezerText}</p>
                 </div>
               )}
             </div>

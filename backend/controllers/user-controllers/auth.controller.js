@@ -311,12 +311,12 @@ exports.getMe = (req, res) => {
 };
 
 // Email + in-app alert to Chef Missy, linked to the client profile. Failures are logged, never block the client.
-function alertDietaryUpdate(user, allergies, preferences) {
+function alertDietaryUpdate(user, allergies, preferences, requestsChanged) {
   return Promise.all([
-    sendAdminDietaryUpdate({ client: user, allergies, preferences }).catch((err) =>
+    sendAdminDietaryUpdate({ client: user, allergies, preferences, requestsChanged }).catch((err) =>
       console.error('[EMAIL ERROR] Failed to send allergy update email:', err.message)
     ),
-    createNotification(notiTemplates.adminDietaryUpdate({ client: user, allergies, preferences })).catch((err) =>
+    createNotification(notiTemplates.adminDietaryUpdate({ client: user, allergies, preferences, requestsChanged })).catch((err) =>
       console.error('[NOTIFICATION ERROR] Failed to create allergy update notification:', err.message)
     ),
   ]);
@@ -353,6 +353,7 @@ exports.updateProfile = async (req, res, next) => {
     if (!user) return res.status(404).json({ message: 'User not found.' });
     const allergiesBefore = [...(user.allergies || [])];
     const preferencesBefore = [...(user.dietaryPreferences || [])];
+    const requestsBefore = user.specialRequests || '';
 
     if (name !== undefined) user.name = name.trim();
     if (photoUrl !== undefined) user.photoUrl = photoUrl.trim();
@@ -370,10 +371,11 @@ exports.updateProfile = async (req, res, next) => {
 
     await user.save();
 
-    // Tell Chef Missy when allergies or dietary preferences changed (email + in-app alert, linked to the profile)
+    // Tell Chef Missy when allergies, dietary preferences or special requests changed (email + in-app alert, linked to the profile)
     const allergyDiff = listDiff(allergiesBefore, user.allergies);
     const preferenceDiff = listDiff(preferencesBefore, user.dietaryPreferences);
-    if (allergyDiff || preferenceDiff) await alertDietaryUpdate(user, allergyDiff, preferenceDiff);
+    const requestsChanged = (user.specialRequests || '') !== requestsBefore;
+    if (allergyDiff || preferenceDiff || requestsChanged) await alertDietaryUpdate(user, allergyDiff, preferenceDiff, requestsChanged);
 
     return res.json({
       user: {

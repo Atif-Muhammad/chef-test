@@ -1527,6 +1527,7 @@ html, body, * {
    Client Detail Cards & Responsive Tabs
    ========================================================================== */
 .client-detail-card {
+  scroll-margin-top: 72px; /* stays clear of the fixed phone top bar */
   padding: 16px 18px;
   border: 1px solid var(--color-border, #ece7de);
   border-radius: 4px;
@@ -1857,15 +1858,6 @@ html, body, * {
   line-height: 1.35;
 }
 
-.user-upcoming-top-link {
-  font-size: 0.74rem;
-  color: var(--color-primary, #2e3b12);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  text-decoration: none;
-}
-
 @media (max-width: 540px) {
   .user-upcoming-header {
     margin-bottom: 10px !important;
@@ -1875,9 +1867,6 @@ html, body, * {
   }
   .user-upcoming-subtext {
     font-size: 0.68rem !important;
-  }
-  .user-upcoming-top-link {
-    display: none !important;
   }
 }
 
@@ -2011,14 +2000,6 @@ html, body, * {
   text-overflow: ellipsis;
 }
 
-.user-upcoming-menu-link {
-  font-size: 0.70rem;
-  color: var(--color-primary, #2e3b12);
-  white-space: nowrap;
-  flex-shrink: 0;
-  text-decoration: underline;
-}
-
 .user-upcoming-dish-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -2054,11 +2035,8 @@ html, body, * {
     font-size: 0.70rem !important;
     letter-spacing: 0.3px !important;
   }
-  .user-upcoming-menu-link {
-    font-size: 0.66rem !important;
-  }
   .user-upcoming-dish-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
     gap: 6px !important;
     margin-bottom: 10px !important;
   }
@@ -2207,13 +2185,6 @@ html, body, * {
 }
 
 @media (max-width: 440px) {
-  .user-upcoming-actions {
-    flex-direction: column !important;
-    gap: 6px !important;
-  }
-  .user-upcoming-actions > a {
-    width: 100% !important;
-  }
   .user-upcoming-btn-primary,
   .user-upcoming-btn-secondary {
     height: 34px !important;
@@ -3009,11 +2980,76 @@ html, body, * {
   }
 }
 
+/* Client shopping list table */
+.shopping-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border: 1px solid #ece7de;
+  font-size: 0.84rem;
+  color: #1a1814;
+}
+.shopping-table th,
+.shopping-table td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid #f2ede4;
+  overflow-wrap: anywhere;
+}
+.shopping-table thead th {
+  background: #f6f3eb;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #4a453e;
+}
+.shopping-table .shopping-table-section th {
+  background: #faf8f4;
+  font-weight: 700;
+  color: var(--color-primary, #2e3b12);
+}
+.shopping-table-section span {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 400;
+  color: #716c62;
+}
+.shopping-table .shopping-table-amount {
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+.shopping-table .shopping-table-note {
+  font-size: 0.76rem;
+  color: #716c62;
+}
 
-
-
-
-
-
-
-
+/* A page with a print sheet prints only that sheet */
+.print-sheet {
+  display: none;
+}
+@media print {
+  body:has(> .print-sheet) > :not(.print-sheet) {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block;
+  }
+  .print-sheet h1 {
+    margin: 0 0 4px;
+    font-size: 1.3rem;
+  }
+  .print-sheet p {
+    margin: 0 0 12px;
+    font-size: 0.84rem;
+  }
+  .shopping-table th,
+  .shopping-table td {
+    padding: 3px 10px;
+  }
+  .shopping-table tr {
+    break-inside: avoid;
+  }
+  .shopping-table-section {
+    break-after: avoid;
+  }
+}

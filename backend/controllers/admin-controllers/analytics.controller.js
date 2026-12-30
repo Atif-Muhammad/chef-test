@@ -6,25 +6,19 @@ const Category = require('../../models/shared/Category');
 const Ingredient = require('../../models/shared/Ingredient');
 const Allergen = require('../../models/shared/Allergy');
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Bookings by menu date (stored as 00:00 UTC of the calendar day); five days either side of today in Dubai by default
 function parseDateRange(from, to) {
-  const now = new Date();
-  const endDate = to ? new Date(to) : new Date(now);
-  if (to) {
-    endDate.setHours(23, 59, 59, 999);
-  }
-
-  const startDate = from ? new Date(from) : new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  if (from) {
-    startDate.setHours(0, 0, 0, 0);
-  }
-
-  return {
-    startDate,
-    endDate,
-    dateFilter: {
-      createdAt: { $gte: startDate, $lte: endDate },
-    },
+  const day = (value, offset) => {
+    const picked = value ? new Date(`${String(value).slice(0, 10)}T00:00:00.000Z`) : null;
+    if (picked && !Number.isNaN(picked.getTime())) return picked;
+    return new Date(Math.floor((Date.now() + 4 * 3600 * 1000) / DAY_MS) * DAY_MS + offset * DAY_MS);
   };
+  const startDate = day(from, -5);
+  const endDate = new Date(day(to, 5).getTime() + DAY_MS - 1);
+
+  return { startDate, endDate, dateFilter: { visitDate: { $gte: startDate, $lte: endDate } } };
 }
 
 // 1. Stats & KPIs
@@ -93,15 +87,15 @@ exports.getTrends = async (req, res, next) => {
     for (let i = 0; i <= intervals; i++) {
       const pointTime = new Date(startDate.getTime() + i * step);
       const halfStep = step / 2;
-      const pointStart = new Date(pointTime.getTime() - halfStep);
+      const pointStart = new Date(Math.max(pointTime.getTime() - halfStep, startDate.getTime()));
       const pointEnd = new Date(pointTime.getTime() + halfStep);
 
       const count = await Visit.countDocuments({
-        createdAt: { $gte: pointStart, $lt: pointEnd },
+        visitDate: { $gte: pointStart, $lt: pointEnd, $lte: endDate },
       });
 
       trendPoints.push({
-        date: pointTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: pointTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
         val: count,
       });
     }
@@ -150,7 +144,7 @@ exports.getPopularDishes = async (req, res, next) => {
   }
 };
 
-// 4. Recent Menu Submissions
+// 4. Bookings in the range, by menu date
 exports.getRecentSubmissions = async (req, res, next) => {
   try {
     const { from, to, limit = 6 } = req.query;
@@ -159,7 +153,7 @@ exports.getRecentSubmissions = async (req, res, next) => {
     const recentVisits = await Visit.find(dateFilter)
       .populate('userId', 'name email phone location')
       .populate('dishes.dishId', 'name course photoUrl')
-      .sort({ createdAt: -1 })
+      .sort({ visitDate: 1 })
       .limit(Math.min(50, Math.max(1, parseInt(limit, 10) || 6)));
 
     return res.json({ recentVisits });
@@ -294,15 +288,15 @@ exports.getDashboardAnalytics = async (req, res, next) => {
     for (let i = 0; i <= intervals; i++) {
       const pointTime = new Date(startDate.getTime() + i * step);
       const halfStep = step / 2;
-      const pointStart = new Date(pointTime.getTime() - halfStep);
+      const pointStart = new Date(Math.max(pointTime.getTime() - halfStep, startDate.getTime()));
       const pointEnd = new Date(pointTime.getTime() + halfStep);
 
       const count = await Visit.countDocuments({
-        createdAt: { $gte: pointStart, $lt: pointEnd },
+        visitDate: { $gte: pointStart, $lt: pointEnd, $lte: endDate },
       });
 
       trendPoints.push({
-        date: pointTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        date: pointTime.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
         val: count,
       });
     }

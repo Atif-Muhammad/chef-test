@@ -78,7 +78,7 @@ export default function PublicWebsite() {
     },
     {
       q: 'Who buys the ingredients?',
-      a: 'Once your menu is approved, you can view your shopping list in your account. You can buy the ingredients yourself or ask me to shop for an extra AED 50. The cost of groceries is separate.',
+      a: 'Once your menu is approved, you can view your shopping list in your account. You can buy the ingredients yourself or ask me to shop for an additional fee. Groceries are charged separately.',
     },
     {
       q: 'What is included?',
@@ -266,7 +266,7 @@ export default function PublicWebsite() {
             {user ? (
               <div className="public-desktop-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Link
-                  to="/home"
+                  to={user.role === 'admin' ? '/admin' : '/home'}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -412,7 +412,7 @@ export default function PublicWebsite() {
             {user ? (
               <>
                 <Link
-                  to="/home"
+                  to={user.role === 'admin' ? '/admin' : '/home'}
                   tabIndex={mobileMenuOpen ? 0 : -1}
                   onClick={() => setMobileMenuOpen(false)}
                   style={{
@@ -540,13 +540,15 @@ export default function PublicWebsite() {
             </p>
 
             <div className="hv-actions">
-              <button type="button" className="hv-btn-primary" onClick={() => scrollToSection('service')}>
-                <span>Explore Our Service</span>
+              <button type="button" className="hv-btn-primary" onClick={() => scrollToSection('how-it-works')}>
+                <span>How It Works</span>
                 <ArrowRight size={16} />
               </button>
-              <button type="button" className="hv-btn-link" onClick={() => scrollToSection('how-it-works')}>
-                Learn More
-              </button>
+              {whatsappHref && (
+                <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="hv-btn-link">
+                  Contact Me on WhatsApp
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -594,17 +596,22 @@ export default function PublicWebsite() {
               <span className="cm-kicker-line" aria-hidden="true" />
             </div>
             <h2 className="cm-heading">
-              Good food. More
+              Delicious meals. More time for mums.
               <br />
+              More smiles for the whole{' '}
               <span className="cm-italic">
                 family
                 <svg viewBox="0 0 160 16" preserveAspectRatio="none" aria-hidden="true">
                   <path d="M2 12 C 40 4, 100 2, 158 7" />
                 </svg>
-              </span>{' '}
-              time.
+              </span>
+              .
             </h2>
-            <p className="cm-caption">I adapt each dish to the way your family likes to eat.</p>
+            <p className="cm-caption">Chef Missy’s original recipes bring something special to your everyday meals.</p>
+            <p className="cm-caption">
+              I thoughtfully prepare a week’s worth of delicious meals for busy families in Dubai, giving you more time to enjoy
+              together.
+            </p>
           </div>
 
           <div className="cm-visual">
@@ -902,14 +909,6 @@ export default function PublicWebsite() {
               </span>
             </h2>
 
-            <p className="service-subtitle" style={{ fontSize: '0.9375rem', color: '#565147', maxWidth: '680px', margin: '0 auto', lineHeight: 1.55 }}>
-              <span className="service-reveal-line-mask">
-                <span className="service-reveal-step service-step-3">
-                  Tell me how your family likes each dish, from milder flavours for the children to a favourite sauce served on the side.
-                </span>
-              </span>
-            </p>
-
             {/* Centered olive sprig divider */}
             <div
               className="service-reveal-step service-step-6"
@@ -964,7 +963,8 @@ export default function PublicWebsite() {
               {
                 Icon: Leaf,
                 title: 'Your ingredients',
-                desc: 'You can shop using the list I provide, or ask me to shop for you for an additional AED 50.',
+                desc: 'You can shop using the list I provide, or let me take care of the grocery shopping for you.',
+                note: '* Additional charges apply.',
                 img: '/assets/service-card-farm.jpg',
                 imgWidth: '94%',
                 imgBottom: '-4px',
@@ -997,7 +997,7 @@ export default function PublicWebsite() {
                 titleStep: 10,
                 descStep: 11,
               },
-            ].map(({ Icon, title, desc, img, imgWidth, imgBottom, imgRight, cardStep, titleStep, descStep }) => (
+            ].map(({ Icon, title, desc, note, img, imgWidth, imgBottom, imgRight, cardStep, titleStep, descStep }) => (
               <div
                 key={title}
                 className={`service-pillar-card service-reveal-card service-reveal-step service-step-${cardStep}`}
@@ -1089,6 +1089,7 @@ export default function PublicWebsite() {
                       style={{ fontSize: '0.845rem', color: '#5b564c', lineHeight: 1.52, margin: 0 }}
                     >
                       {desc}
+                      {note && <small style={{ display: 'block', marginTop: '6px', fontSize: '0.74rem' }}>{note}</small>}
                     </p>
                   </div>
                 </div>
@@ -1465,7 +1466,7 @@ export default function PublicWebsite() {
                 {
                   num: '1',
                   title: 'Tell me about your family',
-                  desc: 'Create your profile and share your family’s favourite foods, dietary needs and any ingredients you’d like me to avoid.',
+                  desc: 'Contact me on WhatsApp to check availability, then create your profile and share your family’s preferences and dietary needs.',
                   stepIdx: 4,
                   icon: <UserPlus size={29} strokeWidth={1.6} color="#2d401e" />,
                 },
@@ -1478,8 +1479,8 @@ export default function PublicWebsite() {
                 },
                 {
                   num: '3',
-                  title: 'Enjoy freshly prepared meals',
-                  desc: 'Once I approve your menu, you’ll find your shopping list in your account. I’ll prepare and pack each dish for your family.',
+                  title: 'I’ll come to your home',
+                  desc: 'Once your menu is approved, your shopping list will be available in your account. I’ll visit your home to prepare and pack your meals.',
                   stepIdx: 6,
                   icon: (
                     <svg
@@ -2101,7 +2102,6 @@ export default function PublicWebsite() {
         .service-revealed .service-step-0 { transition-delay: 950ms; }
         .service-revealed .service-step-1 { transition-delay: 1040ms; }
         .service-revealed .service-step-2 { transition-delay: 1130ms; }
-        .service-revealed .service-step-3 { transition-delay: 1220ms; }
         .service-revealed .service-step-4 { transition-delay: 1310ms; }
         .service-revealed .service-step-5 { transition-delay: 1400ms; }
         .service-revealed .service-step-6 { transition-delay: 1480ms; }
@@ -2589,9 +2589,6 @@ export default function PublicWebsite() {
           }
           .service-heading {
             font-size: clamp(1.38rem, 5vw, 1.95rem) !important;
-          }
-          .service-subtitle {
-            font-size: 0.86rem !important;
           }
           .service-pillar-card {
             padding: 22px 20px 88px !important;
@@ -3255,9 +3252,10 @@ export default function PublicWebsite() {
         }
         .cm-heading {
           font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
-          font-size: clamp(2.3rem, 4vw, 3.7rem);
+          font-size: clamp(1.9rem, 3vw, 2.7rem);
+          text-wrap: balance;
           font-weight: 500;
-          line-height: 1.1;
+          line-height: 1.2;
           color: #1d3a24;
           margin: 0 0 18px;
         }
@@ -3287,6 +3285,9 @@ export default function PublicWebsite() {
           color: #5c564c;
           margin: 0;
           max-width: 440px;
+        }
+        .cm-caption + .cm-caption {
+          margin-top: 12px;
         }
         .cm-visual {
           position: relative;

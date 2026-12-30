@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Clock, Calendar, ArrowRight, ExternalLink, RefreshCw } from 'lucide-react';
 import api from '../../config/shared/api';
@@ -11,9 +11,11 @@ export default function AdminNotifications() {
   const queryClient = useQueryClient();
   const notificationsQuery = useQuery({
     queryKey: ['/notifications', { limit: 50, unreadOnly: filter === 'unread' }],
+    placeholderData: keepPreviousData,
   });
   const notifications = notificationsQuery.data?.notifications || [];
   const unreadCount = notificationsQuery.data?.unreadCount || 0;
+  const totalCount = notificationsQuery.data?.total || 0; // same on both tabs
   const loading = notificationsQuery.isLoading;
   const fetchNotifications = () => notificationsQuery.refetch();
 
@@ -122,19 +124,6 @@ export default function AdminNotifications() {
           >
             <RefreshCw size={14} className={loading ? 'spin' : ''} />
           </button>
-
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              disabled={actionLoading}
-              title="Mark all as read"
-              className="admin-action-btn"
-              aria-label="Mark all as read"
-            >
-              <CheckCheck size={15} />
-            </button>
-          )}
         </div>
       </div>
       <p className="admin-page-subtitle">
@@ -167,7 +156,7 @@ export default function AdminNotifications() {
             transition: 'all 0.15s ease',
           }}
         >
-          All Notifications ({notifications.length})
+          All ({totalCount})
         </button>
         <button
           type="button"
@@ -188,7 +177,7 @@ export default function AdminNotifications() {
             gap: '5px',
           }}
         >
-          <span>Unread Only</span>
+          <span>Unread</span>
           {unreadCount > 0 && (
             <span
               style={{
@@ -204,6 +193,30 @@ export default function AdminNotifications() {
             </span>
           )}
         </button>
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            disabled={actionLoading}
+            style={{
+              marginLeft: 'auto',
+              padding: '5px 4px',
+              border: 'none',
+              backgroundColor: 'transparent',
+              color: 'var(--color-primary, #2e3b12)',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              opacity: actionLoading ? 0.6 : 1,
+            }}
+          >
+            <CheckCheck size={13} /> Mark All as Read
+          </button>
+        )}
       </div>
 
       {/* Notifications List */}
@@ -263,7 +276,7 @@ export default function AdminNotifications() {
           </h3>
           <p style={{ fontSize: '0.74rem', color: 'var(--color-text-muted, #716c62)', margin: 0, maxWidth: '400px', marginLeft: 'auto', marginRight: 'auto' }}>
             {filter === 'unread'
-              ? 'All in-system notifications have been read. Switch to "All Notifications" to browse previous alerts.'
+              ? 'All notifications have been read. Switch to "All" to browse previous alerts.'
               : 'New notifications will appear here when clients submit or change a menu or update their dietary requirements.'}
           </p>
         </div>
@@ -342,7 +355,7 @@ export default function AdminNotifications() {
                         }}
                       >
                         <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: '#dc2626' }} />
-                        Unseen
+                        Unread
                       </span>
                     )}
                   </div>

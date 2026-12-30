@@ -13,7 +13,7 @@ import DataTable from '../../components/shared/DataTable';
 import FilterDrawer from '../../components/shared/FilterDrawer';
 import KebabMenu from '../../components/shared/KebabMenu';
 import { truncateWords } from '../../utils/formatters';
-import { SHOPPING_GROUPS } from '../../utils/shopping';
+import { SHOPPING_GROUPS, HOME_TITLE } from '../../utils/shopping';
 import { EditIcon, TrashIcon, WarningIcon, UtensilsIcon, SearchIcon } from '../../components/shared/Icons';
 
 // Ingredient categories are the client shopping list sections; '' = automatic (guessed from the name)
@@ -130,7 +130,7 @@ export default function ManageIngredients() {
 
     const matchesCategory =
       selectedCategory === 'All' ||
-      (selectedCategory === 'Pantry Essentials' ? i.effectivePantry : i.effectiveGroup === selectedCategory);
+      (selectedCategory === HOME_TITLE ? i.effectivePantry : i.effectiveGroup === selectedCategory);
 
     return matchesSearch && matchesCategory;
   });
@@ -169,10 +169,10 @@ export default function ManageIngredients() {
             </span>
             {row.effectivePantry && (
               <span
-                title={row.pantryIsGuessed ? 'Guessed from the name: edit to confirm' : 'Listed under Pantry Essentials'}
+                title={row.pantryIsGuessed ? 'Guessed from the name: edit to confirm' : 'Listed under Check at Home'}
                 style={{ fontSize: '0.62rem', padding: '1px 6px', borderRadius: '3px', backgroundColor: '#ecfdf5', color: '#065f46', fontWeight: 600 }}
               >
-                Pantry{row.pantryIsGuessed ? ' (auto)' : ''}
+                At home{row.pantryIsGuessed ? ' (auto)' : ''}
               </span>
             )}
           </div>
@@ -339,7 +339,7 @@ export default function ManageIngredients() {
               options={[
                 { value: 'All', label: 'All Categories' },
                 ...CATEGORIES.map((c) => ({ value: c, label: c })),
-                { value: 'Pantry Essentials', label: 'Pantry Essentials' },
+                { value: HOME_TITLE, label: HOME_TITLE },
               ]}
               style={{ width: '100%' }}
               triggerStyle={{ height: '34px' }}
@@ -451,12 +451,12 @@ export default function ManageIngredients() {
             <div className="dialog-grid-2col">
               <div>
                 <CustomSelect
-                  label="Pantry Item"
+                  label="Check at Home"
                   value={formData.isPantry}
                   onChange={(val) => setFormData({ ...formData, isPantry: val })}
                   options={[
                     { value: 'auto', label: 'Automatic (from the name)' },
-                    { value: 'true', label: 'Yes: list under Pantry Essentials' },
+                    { value: 'true', label: 'Yes: list under Check at Home' },
                     { value: 'false', label: 'No: main shopping list' },
                   ]}
                 />

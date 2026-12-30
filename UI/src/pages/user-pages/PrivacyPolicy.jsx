@@ -7,7 +7,7 @@ const sections = [
     paragraphs: ['When you create an account and plan bookings, we collect only what we need to cook for you safely:'],
     list: [
       'Account details: your name, email address and a securely hashed password (we never store your password in plain text).',
-      'Contact and booking details: phone number, address or location, preferred dates, time slots and the number of adults and children (including children’s ages) in your household.',
+      'Contact and booking details: address or location, preferred dates, time slots and the number of adults and children (including children’s ages) in your household.',
       'Food and health information: allergies, dietary preferences, disliked ingredients and special requests.',
       'Activity in the app: dishes you select or favourite, your booking history, shopping lists and in-app notifications.',
     ],

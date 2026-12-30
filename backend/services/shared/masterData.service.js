@@ -1,5 +1,6 @@
 const Ingredient = require('../../models/shared/Ingredient');
 const Allergy = require('../../models/shared/Allergy');
+const { allergenId } = require('../../utils/allergens');
 
 const slugify = (s) => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
@@ -50,18 +51,19 @@ async function syncMasterData(dishes) {
     name: p.name,
     aliases: [...p.aliases],
     defaultUnit: [...p.units.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'g',
-    category: /^frozen\b/i.test(p.name) ? 'Frozen' : 'Pantry',
+    category: 'Pantry', // not set: the shopping section is guessed from the name
   }));
   if (newIngredients.length) await Ingredient.insertMany(newIngredients, { ordered: false });
   const aliasUpdates = [...aliasAdded];
   await Promise.all(aliasUpdates.map((m) => Ingredient.updateOne({ _id: m._id }, { $set: { aliases: [...m.aliases] } })));
 
-  // ---- Allergens: match by slug (unique), create missing ones, reuse the master spelling on dishes
-  const allergyBySlug = new Map((await Allergy.find()).map((a) => [a.slug, a.name]));
+  // ---- Allergens: match by name (Soy = Soya), create missing ones, reuse the master spelling on dishes
+  const allergenSlug = (name) => slugify(allergenId(name));
+  const allergyBySlug = new Map((await Allergy.find()).flatMap((a) => [[a.slug, a.name], [allergenSlug(a.name), a.name]]));
   const newAllergens = [];
   for (const dish of dishes) {
     for (const name of dish.allergens || []) {
-      const slug = slugify(name);
+      const slug = allergenSlug(name);
       if (slug && !allergyBySlug.has(slug)) {
         allergyBySlug.set(slug, String(name).trim());
         newAllergens.push({ name: String(name).trim(), slug });
@@ -72,7 +74,7 @@ async function syncMasterData(dishes) {
 
   const normalized = dishes.map((dish) => ({
     ...dish,
-    allergens: [...new Set((dish.allergens || []).map((a) => allergyBySlug.get(slugify(a)) || a))],
+    allergens: [...new Set((dish.allergens || []).map((a) => allergyBySlug.get(allergenSlug(a)) || a))],
   }));
 
   return {

@@ -1,3 +1,5 @@
+const { allergensMatch } = require('../../utils/allergens');
+
 /**
  * Matches dish allergens against user allergy list.
  * Output: array of objects with { dishId, dishName, conflictAllergen }
@@ -7,15 +9,13 @@ function checkAllergyConflicts(dishes, userAllergies = []) {
     return [];
   }
 
-  const normalizedUserAllergies = userAllergies.map((a) => a.trim().toLowerCase());
   const conflicts = [];
 
   for (const dish of dishes) {
     if (!dish || !Array.isArray(dish.allergens)) continue;
 
     for (const allergen of dish.allergens) {
-      const normAllergen = allergen.trim().toLowerCase();
-      if (normalizedUserAllergies.includes(normAllergen)) {
+      if (userAllergies.some((a) => allergensMatch(a, allergen))) {
         conflicts.push({
           dishId: dish._id ? dish._id.toString() : dish.id,
           dishName: dish.name,

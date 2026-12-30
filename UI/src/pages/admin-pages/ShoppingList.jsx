@@ -11,7 +11,7 @@ import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
 import CustomSelect from '../../components/shared/CustomSelect';
 import { UNITS } from './ManageIngredients';
-import { SHOPPING_GROUPS, DEFAULT_GROUP, servingsSummary, dishServings, shoppingListMessage, formatShoppingAmount, servingsText } from '../../utils/shopping';
+import { SHOPPING_GROUPS, DEFAULT_GROUP, HOME_TITLE, servingsSummary, dishServings, shoppingListMessage, formatShoppingAmount, servingsText } from '../../utils/shopping';
 import { ShoppingListSkeleton } from '../../components/skeletons';
 import {
   PrinterIcon,
@@ -23,7 +23,7 @@ import {
 } from '../../components/shared/Icons';
 import { formatArrivalWindow, formatLocalDate } from '../../utils/formatters';
 
-const GRID = 'minmax(160px, 2fr) 70px 80px 90px 150px 50px minmax(160px, 1.5fr) 30px';
+const GRID = 'minmax(160px, 2fr) 80px 70px 80px 90px 150px 50px minmax(160px, 1.5fr) 30px';
 
 export default function ShoppingList() {
   const { id } = useParams();
@@ -133,7 +133,7 @@ export default function ShoppingList() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
-  // Lines shown by client section, Pantry Essentials last; idx stays the line's place in `items`
+  // Lines shown by client section, Check at Home last; idx stays the line's place in `items`
   const indexed = items.map((item, idx) => ({ item, idx }));
   const extraGroups = [...new Set(items.map((i) => i.group).filter((g) => g && !SHOPPING_GROUPS.includes(g)))];
   const sections = [
@@ -141,7 +141,7 @@ export default function ShoppingList() {
       title: g,
       rows: indexed.filter(({ item }) => !item.isPantry && (item.group || DEFAULT_GROUP) === g),
     })),
-    { title: 'Pantry Essentials', rows: indexed.filter(({ item }) => item.isPantry) },
+    { title: HOME_TITLE, rows: indexed.filter(({ item }) => item.isPantry) },
   ].filter((sec) => sec.rows.length > 0);
 
   const addItem = () => {
@@ -296,7 +296,7 @@ export default function ShoppingList() {
             <span style={{ color: '#716c62', flex: 1, minWidth: '200px' }}>Not shared yet: the client can't see this list.</span>
             {data.status === 'pending' && (
               <Button size="sm" variant="primary" disabled={releaseMutation.isPending || items.length === 0} onClick={() => handleRelease('confirm')} style={{ height: '28px', boxShadow: 'none', backgroundColor: '#15803d' }}>
-                Confirm & Share List
+                Confirm & Share
               </Button>
             )}
             {['confirmed', 'ready'].includes(data.status) && (
@@ -311,11 +311,9 @@ export default function ShoppingList() {
             Edit menu
           </Link>
         )}
-        {data.shoppingRequested && (
-          <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#f1f6ec', color: '#2e3b12', border: '1px solid #d6e2c2' }}>
-            Shopping requested (+AED 50)
-          </span>
-        )}
+        <span style={{ fontSize: '0.66rem', fontWeight: 700, padding: '1px 6px', borderRadius: '3px', backgroundColor: '#f1f6ec', color: '#2e3b12', border: '1px solid #d6e2c2' }}>
+          {data.shoppingRequested ? 'Chef Missy is shopping (+AED 50)' : 'The client is shopping'}
+        </span>
       </div>
       {items.some((i) => i.needsCheck) && (
         <div className="no-print" style={{ padding: '8px 12px', margin: '0 0 10px', borderRadius: '4px', border: '1px solid #fcd34d', backgroundColor: '#fffbeb', color: '#92400e', fontSize: '0.74rem' }}>
@@ -363,10 +361,9 @@ export default function ShoppingList() {
         >
           <div>
             <span style={{ color: 'var(--color-text-muted, #716c62)', display: 'block', fontSize: '0.66rem' }}>
-              Client Contact
+              Client
             </span>
-            <strong style={{ color: '#1e1b16' }}>{data.client?.name}</strong> &bull;{' '}
-            {data.client?.phone || 'No phone'}
+            <strong style={{ color: '#1e1b16' }}>{data.client?.name}</strong>
             <div style={{ color: '#655e53', fontSize: '0.70rem', marginTop: '2px' }}>
               {data.client?.location || 'Client residence'}
             </div>
@@ -506,7 +503,7 @@ export default function ShoppingList() {
             Aggregated Ingredients ({items.length} Items)
           </span>
           <span style={{ fontSize: '0.68rem', color: 'var(--color-text-muted, #716c62)' }}>
-            Each dish scaled by its own servings, then combined and rounded
+            Each dish scaled by its own servings, then combined. Groceries are rounded up to a size you can buy
           </span>
         </div>
 
@@ -524,7 +521,7 @@ export default function ShoppingList() {
             </p>
           ) : (
             <div className="admin-table-scroll">
-              <div style={{ minWidth: '900px' }}>
+              <div style={{ minWidth: '990px' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {/* Header labels */}
               <div
@@ -539,12 +536,13 @@ export default function ShoppingList() {
                 }}
               >
                 <span>Ingredient</span>
-                <span style={{ textAlign: 'right' }}>Quantity</span>
+                <span style={{ textAlign: 'right' }} title="Exact total from the recipes">Recipes need</span>
+                <span style={{ textAlign: 'right' }} title="The amount to buy. Clients see only names for seasonings, sauces and condiments">To buy</span>
                 <span>Unit</span>
                 <span title="Shown in brackets, e.g. ≈450 g or 400 g">Size / weight</span>
                 <span>Group</span>
-                <span title="Listed under Pantry Essentials">Pantry</span>
-                <span>Substitutions / Notes</span>
+                <span title="Listed under Check at Home">At home</span>
+                <span title="Clients see this text on their list">Substitutions / Notes (client sees)</span>
                 <span />
               </div>
 
@@ -584,11 +582,12 @@ export default function ShoppingList() {
                       boxSizing: 'border-box',
                     }}
                   />
+                  <span style={{ textAlign: 'right', fontSize: '0.72rem', color: '#716c62' }}>{item.need || '–'}</span>
                   <input
                     type="number"
                     step="any"
-                    placeholder="Qty"
-                    value={item.quantity}
+                    aria-label="Amount to buy"
+                    value={!item.quantity && item.unit === 'as needed' ? '' : item.quantity}
                     onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
                     style={{
                       width: '100%',
@@ -637,7 +636,7 @@ export default function ShoppingList() {
                       type="checkbox"
                       checked={Boolean(item.isPantry)}
                       onChange={(e) => handleItemChange(idx, 'isPantry', e.target.checked)}
-                      aria-label="Pantry essential"
+                      aria-label="Check at Home"
                     />
                   </label>
                   <input

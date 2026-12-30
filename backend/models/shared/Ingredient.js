@@ -20,7 +20,7 @@ const IngredientSchema = new mongoose.Schema(
       default: 'Pantry',
       trim: true,
     },
-    // Staple most kitchens already have (salt, oil, soy sauce): listed under Pantry Essentials.
+    // Staple most kitchens already have (salt, oil, soy sauce): listed under Check at Home.
     // null = not set yet, guessed from the name.
     isPantry: {
       type: Boolean,

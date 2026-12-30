@@ -72,7 +72,6 @@ router.post('/visits/:id/shopping-list/copy', admin, shoppingListController.copy
 router.post('/visits/:id/shopping-list/share', admin, clientController.shareShoppingListWithClient);
 router.post('/visits/:id/confirm-and-share', admin, clientController.confirmAndShareVisit);
 router.patch('/visits/:id/change-requests/:requestId', admin, clientController.updateChangeRequest);
-router.post('/visits/:id/change-requests/:requestId/decision', admin, clientController.decideDateRequest);
 router.post('/shopping-list/multi', admin, shoppingListController.getCombinedMultiVisitShoppingList);
 
 // Client allergy profiles & client management (PRD § 32)

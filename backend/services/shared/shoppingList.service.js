@@ -1,7 +1,7 @@
 const Dish = require('../../models/shared/Dish');
 const Ingredient = require('../../models/shared/Ingredient');
 const { buildShoppingList, resolveMaster } = require('./servingCalc.service');
-const { classifyIngredient, DEFAULT_GROUP } = require('./shoppingGroups');
+const { classifyIngredient, withCurrentGroups, DEFAULT_GROUP } = require('./shoppingGroups');
 
 const MIN_SERVINGS = 2;
 const MAX_SERVINGS = 6;
@@ -75,8 +75,8 @@ const nameKey = (item) => String(item.name || '').toLowerCase().trim();
 function mergeWithChefEdits(freshList, existingList = []) {
   const existingByLine = new Map();
   const existingByName = new Map();
-  for (const item of existingList || []) {
-    const plain = typeof item.toObject === 'function' ? item.toObject() : item;
+  const existing = withCurrentGroups(existingList);
+  for (const plain of existing) {
     existingByLine.set(lineKey(plain), plain);
     if (!existingByName.has(nameKey(plain))) existingByName.set(nameKey(plain), plain);
   }
@@ -101,8 +101,7 @@ function mergeWithChefEdits(freshList, existingList = []) {
     return out;
   });
 
-  for (const item of existingList || []) {
-    const plain = typeof item.toObject === 'function' ? item.toObject() : item;
+  for (const plain of existing) {
     if (plain.adminAdjustment && !used.has(plain) && !merged.some((m) => lineKey(m) === lineKey(plain))) {
       const { _id, ...rest } = plain;
       merged.push(rest);
@@ -143,7 +142,8 @@ async function combineMultipleVisitShoppingLists(visits) {
   for (const visit of visits) {
     if (!visit || !Array.isArray(visit.shoppingList)) continue;
 
-    for (const item of visit.shoppingList) {
+    // shortcut: adds up each booking's amounts to buy (already rounded per booking), so it can be a few grams over; add up `need` if she wants it exact
+    for (const item of withCurrentGroups(visit.shoppingList)) {
       if (!item.name || typeof item.quantity !== 'number') continue;
 
       const { name: canonicalName, master } = resolveMaster(item.name, masterIngredients);

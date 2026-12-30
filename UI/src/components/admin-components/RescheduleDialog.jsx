@@ -21,23 +21,19 @@ const timeInput = {
 
 /**
  * Changes a reservation's date and time. The client gets an alert and an email; the menu stays as it is.
- * With `request` it accepts that date request, starting from what the client asked for.
  */
-export default function RescheduleDialog({ visit, request = null, onClose, onSaved }) {
+export default function RescheduleDialog({ visit, onClose, onSaved }) {
   const queryClient = useQueryClient();
-  const current = String(request ? request.preferredSlot : visit.arrivalWindow || '').trim();
+  const current = String(visit.arrivalWindow || '').trim();
   const parts = /\d/.test(current) ? current.split(/-|–/) : [];
-  const [date, setDate] = useState(toDateInputValue(request ? request.preferredDate : visit.visitDate));
+  const [date, setDate] = useState(toDateInputValue(visit.visitDate));
   const [mode, setMode] = useState(parts.length ? 'exact' : /afternoon/i.test(current) ? 'Afternoon' : 'Morning');
   const [start, setStart] = useState(parts[0] ? parseTo24Time(parts[0]) : '10:00');
   const [end, setEnd] = useState(parts[1] ? parseTo24Time(parts[1]) : '13:00');
   const [error, setError] = useState('');
 
   const mutation = useMutation({
-    mutationFn: (body) =>
-      request
-        ? api.post(`/admin/visits/${visit._id}/change-requests/${request._id}/decision`, { accept: true, ...body })
-        : api.patch(`/admin/visits/${visit._id}/status`, body),
+    mutationFn: (body) => api.patch(`/admin/visits/${visit._id}/status`, body),
     onSuccess: async (res) => {
       await queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/admin/visits') });
       onSaved?.(res.data.visit);
@@ -59,12 +55,12 @@ export default function RescheduleDialog({ visit, request = null, onClose, onSav
     <Dialog
       isOpen
       onClose={() => !mutation.isPending && onClose()}
-      title={request ? 'Accept New Date' : 'Change Date & Time'}
+      title="Change Date & Time"
       maxWidth="440px"
       footer={
         <div className="dialog-footer-actions" style={{ width: '100%', justifyContent: 'flex-end' }}>
           <Button variant="outline" size="sm" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
-          <Button size="sm" onClick={save} disabled={mutation.isPending}>{mutation.isPending ? 'Saving...' : request ? 'Accept & tell client' : 'Save & tell client'}</Button>
+          <Button size="sm" onClick={save} disabled={mutation.isPending}>{mutation.isPending ? 'Saving...' : 'Save & tell client'}</Button>
         </div>
       }
     >

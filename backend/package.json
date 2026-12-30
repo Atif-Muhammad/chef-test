@@ -11,8 +11,14 @@
     "seed:allergens": "node scripts/seedAllergens.js",
     "fix:categories": "node scripts/syncCategoriesToCourses.js",
     "fix:masters": "node scripts/syncMasterData.js",
+    "fix:wheat": "node scripts/tagWheat.js",
+    "fix:halve": "node scripts/halveRecipes.js",
+    "preview:ingredients": "node scripts/previewIngredients.js",
     "check:rbac": "node scripts/checkRbac.js",
-    "check:security": "node scripts/checkSecurity.js"
+    "check:security": "node scripts/checkSecurity.js",
+    "check:allergens": "node scripts/checkAllergens.js",
+    "check:shopping": "node scripts/checkShopping.js",
+    "check:reminders": "node scripts/checkReminders.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

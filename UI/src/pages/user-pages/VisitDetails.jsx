@@ -9,20 +9,20 @@ import {
   Users,
   ArrowLeft,
   RotateCcw,
-  Package,
   Utensils,
   FileText,
-  ChefHat,
   CheckCircle2,
   AlertCircle,
   XCircle,
   Hash,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../context/AuthContext';
 import { slotOf } from '../../utils/bookingWindow';
 import { isMenuSubmitted } from '../../utils/menuState';
 import { reusableMenu, dishLinkId } from '../../utils/pastMenu';
 import Loader from '../../components/shared/Loader';
+import Button from '../../components/shared/Button';
 import ShoppingListView from '../../components/shared/ShoppingListView';
 import MenuChangeActions from '../../components/user-components/MenuChangeActions';
 import { formatArrivalWindow } from '../../utils/formatters';
@@ -31,7 +31,7 @@ import { servingsSummary, dishServings as visitDishServings, clampServings } fro
 export default function VisitDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { addToCart, updateCartDetails, showCartNotice } = useAuth();
+  const { user, addToCart, updateCartDetails, showCartNotice } = useAuth();
 
   const [actionMessage, setActionMessage] = useState('');
 
@@ -52,7 +52,7 @@ export default function VisitDetails() {
   const visit = visitQuery.data?.visit || null;
   const loading = visitQuery.isLoading;
 
-  // "View Shopping List" links here with #shopping-list: scroll to it once the menu has loaded
+  // "Shopping List" links here with #shopping-list: scroll to it once the menu has loaded
   const { hash } = useLocation();
   useEffect(() => {
     if (hash && visit) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
@@ -69,6 +69,8 @@ export default function VisitDetails() {
     updateCartDetails({
       guests: clampServings(visit.guests),
       notes: visit.notes || '',
+      visitDate: '', // a repeat menu always needs its own date
+      arrivalWindow: '',
       dishServings: Object.fromEntries(available.map(({ dish, servings }) => [dish._id, servings])),
     });
     // The whole dish goes in, so the Extra Prep limit and allergy warnings work as for any other dish
@@ -81,7 +83,7 @@ export default function VisitDetails() {
     const config = {
       confirmed: { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', label: 'Confirmed' },
       ready: { bg: '#f5f3ff', color: '#6d28d9', border: '#ddd6fe', label: 'Ready' },
-      pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Review' },
+      pending: { bg: '#fffbeb', color: '#b45309', border: '#fcd34d', label: 'Pending Approval' },
       completed: { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'Completed' },
       cancelled: { bg: '#fef2f2', color: '#dc2626', border: '#fecaca', label: 'Cancelled' },
     };
@@ -111,7 +113,7 @@ export default function VisitDetails() {
     return (
       <div style={{ width: '100%', padding: '40px 16px', textAlign: 'center' }}>
         <div style={{ maxWidth: '440px', margin: '0 auto', backgroundColor: '#ffffff', borderRadius: '8px', border: '1px solid #ece7de', padding: '30px 20px' }}>
-          <Package size={38} color="#9ca3af" style={{ margin: '0 auto 12px' }} />
+          <Utensils size={38} color="#9ca3af" style={{ margin: '0 auto 12px' }} />
           <h2 style={{ fontSize: '1.15rem', color: '#1a1814', marginBottom: '6px', fontWeight: 700 }}>
             Menu Details Not Found
           </h2>
@@ -132,7 +134,7 @@ export default function VisitDetails() {
                 fontWeight: 600,
               }}
             >
-              &larr; Back to Past Menus
+              &larr; Back
             </button>
           </Link>
         </div>
@@ -147,6 +149,14 @@ export default function VisitDetails() {
     month: 'long',
     day: 'numeric',
   });
+
+  // The browser's print window saves a PDF on phones and computers; the page title becomes the file name
+  const saveListAsPdf = () => {
+    const title = document.title;
+    document.title = `Chef Missy Shopping List ${bookingNo(visit)}`;
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
+  };
 
   return (
     <div className="user-page-container">
@@ -165,7 +175,7 @@ export default function VisitDetails() {
           }}
         >
           <ArrowLeft size={13} />
-          <span>Back to Past Menus</span>
+          <span>Back</span>
         </Link>
       </div>
 
@@ -214,20 +224,6 @@ export default function VisitDetails() {
             Full menu selections, special requests, time preference, and status.
           </p>
         </div>
-
-        {/* Top Header Actions */}
-        <div className="user-title-actions">
-          <button
-            type="button"
-            className="user-action-btn"
-            onClick={useMenuAgain}
-            title="Re-plan this menu"
-            style={{ padding: '0 12px' }}
-          >
-            <RotateCcw size={13} />
-            <span className="user-btn-text">Re-plan This Menu</span>
-          </button>
-        </div>
       </div>
 
       {/* Status Notice Banner */}
@@ -265,7 +261,7 @@ export default function VisitDetails() {
           {visit.status === 'confirmed' ? (
             <CheckCircle2 size={18} color="#059669" />
           ) : visit.status === 'ready' ? (
-            <Package size={18} color="#6d28d9" />
+            <Utensils size={18} color="#6d28d9" />
           ) : visit.status === 'pending' ? (
             <AlertCircle size={18} color="#d97706" />
           ) : visit.status === 'cancelled' ? (
@@ -298,7 +294,7 @@ export default function VisitDetails() {
                 : visit.status === 'ready'
                 ? 'Menu Confirmed'
                 : visit.status === 'pending'
-                ? 'Pending Chef Review'
+                ? 'Pending Approval'
                 : visit.status === 'completed'
                 ? 'Completed Menu'
                 : 'Cancelled Menu'}
@@ -473,7 +469,6 @@ export default function VisitDetails() {
         {/* Left Column: Dishes in Menu Plan */}
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-            <Package size={16} color="var(--color-primary, #2e3b12)" />
             <h3 style={{ fontSize: '0.96rem', color: '#1a1814', margin: 0, fontWeight: 700 }}>
               Selected Menu Dishes ({visit.dishes?.length || 0})
             </h3>
@@ -605,15 +600,30 @@ export default function VisitDetails() {
               Combined purchase quantities only, never per-recipe amounts. */}
           {Array.isArray(visit.shoppingList) && visit.shoppingList.length > 0 && (
             <div id="shopping-list" style={{ marginTop: '18px', scrollMarginTop: '80px' }}>
-              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#1a1814', margin: '0 0 4px', fontFamily: 'var(--font-heading)' }}>
-                Shopping List
-              </h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#1a1814', margin: 0, fontFamily: 'var(--font-heading)' }}>
+                  Shopping List
+                </h3>
+                <Button size="sm" variant="outline" onClick={saveListAsPdf} style={{ boxShadow: 'none', whiteSpace: 'nowrap' }}>
+                  Save as PDF
+                </Button>
+              </div>
               <p style={{ margin: '0 0 10px', fontSize: '0.76rem', color: '#716c62' }}>
                 {visit.shoppingRequested
                   ? 'Chef Missy will buy these for you (shopping service, +AED 50). The list is here for reference.'
                   : 'Please buy these ingredients before your menu date.'}
               </p>
               <ShoppingListView list={visit.shoppingList} />
+              {createPortal(
+                <div className="print-sheet">
+                  <h1>Chef Missy: Shopping List</h1>
+                  <p>
+                    {user?.name ? `${user.name} · ` : ''}{formattedDate} · Booking {bookingNo(visit)}
+                  </p>
+                  <ShoppingListView list={visit.shoppingList} />
+                </div>,
+                document.body
+              )}
             </div>
           )}
         </div>
@@ -642,34 +652,11 @@ export default function VisitDetails() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
                 <FileText size={14} color="var(--color-primary, #2e3b12)" />
                 <h4 style={{ fontSize: '0.82rem', margin: 0, color: '#1a1814', fontWeight: 600 }}>
-                  Your Special Requests
+                  Special Requests
                 </h4>
               </div>
               <p style={{ fontSize: '0.72rem', color: '#655e53', lineHeight: 1.45, margin: 0 }}>
                 {visit.notes}
-              </p>
-            </div>
-          )}
-
-          {/* Chef Preparation Notes if any */}
-          {visit.chefNotes && (
-            <div
-              style={{
-                backgroundColor: '#fcfaf7',
-                borderRadius: '8px',
-                border: '1px solid #ebdccb',
-                padding: '12px',
-                boxShadow: 'none',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                <ChefHat size={15} color="var(--color-primary, #2e3b12)" />
-                <h4 style={{ fontSize: '0.82rem', margin: 0, color: 'var(--color-primary, #2e3b12)', fontWeight: 600 }}>
-                  Chef Missy's Note
-                </h4>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: '#4a4338', lineHeight: 1.45, margin: 0 }}>
-                {visit.chefNotes}
               </p>
             </div>
           )}
@@ -717,7 +704,7 @@ export default function VisitDetails() {
               {/* Family Portions */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', color: '#57534e', fontSize: '0.76rem' }}>
-                  <Package size={13} color="#716c62" />
+                  <Utensils size={13} color="#716c62" />
                   <span>Servings</span>
                 </div>
                 <strong style={{ fontSize: '0.82rem', color: '#1a1814' }}>
@@ -807,7 +794,7 @@ export default function VisitDetails() {
               onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
             >
               <RotateCcw size={14} />
-              <span>Use This Menu Again</span>
+              <span>Reorder</span>
             </button>
 
             <Link to="/cart" style={{ textDecoration: 'none' }}>
@@ -833,8 +820,7 @@ export default function VisitDetails() {
                 onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#faf8f4')}
                 onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
               >
-                <Package size={14} color="var(--color-primary, #2e3b12)" />
-                <span>Plan a New Menu</span>
+                <span>Plan New Menu</span>
               </button>
             </Link>
           </div>

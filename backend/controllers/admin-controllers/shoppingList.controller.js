@@ -1,15 +1,19 @@
 const Visit = require('../../models/user-models/Visit');
+const { withCurrentGroups, toClientList } = require('../../services/shared/shoppingGroups');
 const { createNotification, templates: notiTemplates } = require('../../services/shared/notification.service');
 
-// Once a list is shared, the client sees it, so a change is a "Menu Updated" alert for them
+// Once a list is shared, the client sees it, so a change they can see is a "Shopping List Updated" alert for them
 const listSignature = (list = []) =>
-  JSON.stringify((list || []).map((i) => [i.name, Number(i.quantity), i.unit, i.packInfo || '', i.group || '', Boolean(i.isPantry), i.substitution || '', i.notes || '']));
+  JSON.stringify(toClientList(list).map((i) => [i.name, Number(i.quantity), i.unit, i.packInfo || '', i.group || '', Boolean(i.isPantry), i.substitution || '', i.notes || '']));
+/** Alerts the client when a list they can see has changed; returns whether it did. */
 async function notifySharedListChange(visit, before) {
-  if (!visit.shoppingListShared || listSignature(before) === listSignature(visit.shoppingList)) return;
-  await createNotification(notiTemplates.clientMenuUpdated({ client: { _id: visit.userId }, visit, what: 'your shopping list' })).catch((err) =>
-    console.error('[NOTIFICATION ERROR] Failed to create menu updated notification:', err.message)
+  if (!visit.shoppingListShared || visit.shoppingRequested || listSignature(before) === listSignature(visit.shoppingList)) return false;
+  await createNotification(notiTemplates.clientShoppingListUpdated({ client: { _id: visit.userId }, visit })).catch((err) =>
+    console.error('[NOTIFICATION ERROR] Failed to create list updated notification:', err.message)
   );
+  return true;
 }
+exports.notifySharedListChange = notifySharedListChange;
 const {
   generateShoppingListForVisit,
   combineMultipleVisitShoppingLists,
@@ -42,7 +46,7 @@ exports.getVisitShoppingList = async (req, res, next) => {
       shoppingRequested: visit.shoppingRequested,
       client: visit.userId,
       dishes: visit.toObject().dishes, // with the names recorded on the booking
-      shoppingList: visit.shoppingList,
+      shoppingList: withCurrentGroups(visit.shoppingList),
     });
   } catch (err) {
     next(err);
@@ -182,7 +186,7 @@ exports.copyShoppingListFromVisit = async (req, res, next) => {
     }
 
     // Clone items into the target visit
-    targetVisit.shoppingList = sourceVisit.shoppingList.map((item) => ({
+    targetVisit.shoppingList = withCurrentGroups(sourceVisit.shoppingList).map((item) => ({
       name: item.name,
       quantity: item.quantity,
       unit: item.unit,
