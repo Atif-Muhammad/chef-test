@@ -3,13 +3,15 @@ import { MIN_SERVINGS, MAX_SERVINGS } from '../../utils/shopping';
 
 /**
  * − n + control for servings (2-6). Pressing + at the maximum shows the "contact Chef Missy" hint
- * instead of going higher.
+ * instead of going higher. A dish sold as a batch (isBatch) just says "1 batch".
  */
-export default function ServingsStepper({ value, onChange, size = 'sm', label = 'servings', showHint = true, disabled = false }) {
+export default function ServingsStepper({ value, onChange, size = 'sm', label = 'servings', showHint = true, disabled = false, isBatch = false }) {
   const [hint, setHint] = useState(false);
   const current = Number(value) || MIN_SERVINGS;
   const dim = size === 'lg' ? 34 : 26;
   const font = size === 'lg' ? '0.86rem' : '0.74rem';
+
+  if (isBatch) return <span style={{ fontSize: font, fontWeight: 700, color: '#1a1814', whiteSpace: 'nowrap' }}>1 batch</span>;
 
   const change = (delta) => {
     const next = current + delta;

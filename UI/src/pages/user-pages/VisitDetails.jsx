@@ -26,7 +26,7 @@ import Button from '../../components/shared/Button';
 import ShoppingListView from '../../components/shared/ShoppingListView';
 import MenuChangeActions from '../../components/user-components/MenuChangeActions';
 import { formatArrivalWindow } from '../../utils/formatters';
-import { servingsSummary, dishServings as visitDishServings, clampServings } from '../../utils/shopping';
+import { servingsSummary, dishServingsLabel, clampServings } from '../../utils/shopping';
 
 export default function VisitDetails() {
   const { id } = useParams();
@@ -534,7 +534,7 @@ export default function VisitDetails() {
                       }}
                     >
                       {dish.name || 'Custom Menu Item'}
-                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {visitDishServings(item, visit)} servings</span>
+                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {dishServingsLabel(item, visit)}</span>
                     </h4>
                     <p
                       style={{

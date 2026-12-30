@@ -19,7 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { slotOf } from '../../utils/bookingWindow';
 import { reusableMenu, dishLinkId } from '../../utils/pastMenu';
 import { formatArrivalWindow } from '../../utils/formatters';
-import { servingsSummary, dishServings as visitDishServings, clampServings, servingsText } from '../../utils/shopping';
+import { servingsSummary, dishServingsLabel, clampServings, servingsText } from '../../utils/shopping';
 
 // Skeletons for the selected box details (metrics, dishes, summary & actions)
 function BoxDetailsSkeleton() {
@@ -748,7 +748,7 @@ export default function History() {
                               }}
                             >
                               {dish.name || 'Custom Menu Item'}
-                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {visitDishServings(item, selectedVisit)} servings</span>
+                              <span style={{ fontWeight: 500, color: '#716c62', fontSize: '0.74rem' }}> · {dishServingsLabel(item, selectedVisit)}</span>
                             </h4>
                             <p
                               style={{

@@ -1595,8 +1595,8 @@ export default function SelectionCart() {
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span style={{ fontSize: '0.68rem', color: '#716c62' }}>Servings</span>
-                              <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                              {!dish.isBatch && <span style={{ fontSize: '0.68rem', color: '#716c62' }}>Servings</span>}
+                              <ServingsStepper isBatch={dish.isBatch} value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
                             </div>
                             {dish.allergens?.length > 0 && !conflicts && (
                               <span style={{ fontSize: '0.66rem', color: '#716c62' }}>
@@ -1714,7 +1714,7 @@ export default function SelectionCart() {
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: '#716c62' }}>Servings:</span>
                   <span style={{ fontWeight: 600 }}>
-                    {servingsSummary({ dishes: cart.dishes.map((d) => ({ servings: getDishServings(d._id) })), guests: cart.guests })}
+                    {servingsSummary({ dishes: cart.dishes.map((d) => ({ servings: getDishServings(d._id), isBatch: d.isBatch })), guests: cart.guests })}
                   </span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -2797,8 +2797,8 @@ export default function SelectionCart() {
                               )}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '5px' }}>
-                              <span style={{ fontSize: '0.64rem', color: '#716c62' }}>Servings</span>
-                              <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                              {!dish.isBatch && <span style={{ fontSize: '0.64rem', color: '#716c62' }}>Servings</span>}
+                              <ServingsStepper isBatch={dish.isBatch} value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
                             </div>
                           </div>
                           <button

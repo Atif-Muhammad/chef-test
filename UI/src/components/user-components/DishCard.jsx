@@ -150,6 +150,27 @@ export default function DishCard({ dish, list = false, isFav, favAnimating = fal
             Extra Prep Time
           </span>
         )}
+        {dish.isBatch && (
+          <span
+            style={{
+              position: 'absolute',
+              bottom: '8px',
+              right: '8px',
+              backgroundColor: 'rgba(46, 59, 18, 0.94)',
+              color: '#ffffff',
+              fontSize: '0.67rem',
+              fontWeight: 600,
+              padding: '2px 7px',
+              borderRadius: '3px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              boxShadow: 'none',
+            }}
+          >
+            1 Batch
+          </span>
+        )}
       </div>
 
       {/* Card Body */}

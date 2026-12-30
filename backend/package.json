@@ -13,6 +13,7 @@
     "fix:masters": "node scripts/syncMasterData.js",
     "fix:wheat": "node scripts/tagWheat.js",
     "fix:halve": "node scripts/halveRecipes.js",
+    "fix:batch": "node scripts/tagBatch.js",
     "preview:ingredients": "node scripts/previewIngredients.js",
     "check:rbac": "node scripts/checkRbac.js",
     "check:security": "node scripts/checkSecurity.js",

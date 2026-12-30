@@ -1,8 +1,8 @@
 const env = require('../../config/env');
-const { servingsSummary } = require('../servings');
+const { servingsSummary, servingsLabel } = require('../servings');
 
 module.exports = ({ user, visit, dishes }) => {
-  const dishList = (dishes || []).map((d) => `- ${d.name} (${d.course || 'main'})${d.servings ? `, ${d.servings} servings` : ''}`).join('\n');
+  const dishList = (dishes || []).map((d) => `- ${d.name} (${d.course || 'main'})${d.servings ? `, ${servingsLabel(d)}` : ''}`).join('\n');
   const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
     weekday: 'long',
     month: 'long',

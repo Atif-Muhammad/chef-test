@@ -116,6 +116,11 @@ const DishSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Made and sold as one whole batch (a loaf, 9 muffins): the amounts are for that batch and never scale
+    isBatch: {
+      type: Boolean,
+      default: false,
+    },
     isPublished: {
       type: Boolean,
       default: true,

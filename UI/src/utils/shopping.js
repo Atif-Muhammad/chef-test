@@ -54,9 +54,14 @@ export const clampServings = (n, fallback = MIN_SERVINGS) => {
 /** Servings of one dish on a booking; bookings from before per-dish servings use the booking's number. */
 export const dishServings = (visitDish, visit) => Number(visitDish?.servings) || Number(visit?.guests) || MIN_SERVINGS;
 
-/** "2 per dish" or "2–4 per dish" */
+/** "4 servings", or "1 batch" for a dish sold as a whole batch. */
+export const dishServingsLabel = (visitDish, visit) => (visitDish?.isBatch ? '1 batch' : `${dishServings(visitDish, visit)} servings`);
+
+/** "2 per dish" or "2–4 per dish"; batch dishes don't count, unless they are all there is: "1 batch per dish" */
 export function servingsSummary(visit) {
-  const list = (visit?.dishes || []).map((d) => dishServings(d, visit));
+  const dishes = visit?.dishes || [];
+  if (dishes.length && dishes.every((d) => d.isBatch)) return '1 batch per dish';
+  const list = dishes.filter((d) => !d.isBatch).map((d) => dishServings(d, visit));
   if (!list.length) return `${visit?.guests || MIN_SERVINGS}`;
   const min = Math.min(...list);
   const max = Math.max(...list);
@@ -66,6 +71,7 @@ export function servingsSummary(visit) {
 /** Stand-alone wording: "2 servings per dish" or "2–4 servings per dish". */
 export function servingsText(visit) {
   const s = servingsSummary(visit);
+  if (s.includes('batch')) return s;
   return s.includes('per dish') ? s.replace(' per dish', ' servings per dish') : `${s} servings`;
 }
 

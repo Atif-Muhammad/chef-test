@@ -11,7 +11,7 @@ import Dialog from '../../components/shared/Dialog';
 import Loader from '../../components/shared/Loader';
 import CustomSelect from '../../components/shared/CustomSelect';
 import { UNITS } from './ManageIngredients';
-import { SHOPPING_GROUPS, DEFAULT_GROUP, HOME_TITLE, servingsSummary, dishServings, shoppingListMessage, formatShoppingAmount, servingsText } from '../../utils/shopping';
+import { SHOPPING_GROUPS, DEFAULT_GROUP, HOME_TITLE, servingsSummary, dishServingsLabel, shoppingListMessage, formatShoppingAmount, servingsText } from '../../utils/shopping';
 import { ShoppingListSkeleton } from '../../components/skeletons';
 import {
   PrinterIcon,
@@ -455,7 +455,7 @@ export default function ShoppingList() {
                   color: '#1e1b16',
                 }}
               >
-                {d.dishId?.name || 'Dish'} ({d.course}) &times; {dishServings(d, data)}
+                {d.dishId?.name || 'Dish'} ({d.course}), {dishServingsLabel(d, data)}
               </span>
             ))}
           </div>

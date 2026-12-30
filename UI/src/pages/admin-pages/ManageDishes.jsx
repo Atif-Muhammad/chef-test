@@ -802,7 +802,7 @@ export default function ManageDishes() {
           footer={
             <div className="dialog-responsive-footer">
               <span style={{ fontSize: '0.70rem', color: 'var(--color-text-muted)' }}>
-                Base Servings: <strong>2 Standard</strong> &bull; {viewDish.categoryId?.name || viewDish.course || 'Uncategorized'}
+                Recipe for: <strong>{viewDish.isBatch ? '1 Batch' : '2 Servings'}</strong> &bull; {viewDish.categoryId?.name || viewDish.course || 'Uncategorized'}
               </span>
               <div className="dialog-footer-actions">
                 <button
@@ -1196,7 +1196,7 @@ export default function ManageDishes() {
                   }}
                 >
                   {(viewDish.ingredients || []).length > 0
-                    ? `Recipe Ingredients (${viewDish.ingredients.length} items &bull; 2 servings)`
+                    ? `Recipe Ingredients (${viewDish.ingredients.length} items, ${viewDish.isBatch ? '1 batch' : '2 servings'})`
                     : 'Recipe Notes & Instructions'}
                 </div>
 

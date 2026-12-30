@@ -1,6 +1,6 @@
 // Email alerts to Chef Missy. Each links straight to the booking or client profile in admin.
 const env = require('../../config/env');
-const { servingsSummary } = require('../servings');
+const { servingsSummary, servingsLabel } = require('../servings');
 
 const longDate = (d) =>
   new Date(d).toLocaleDateString('en-GB', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -23,7 +23,7 @@ What changed:
 ${list(changes)}
 
 Menu now (${servingsSummary(visit)}):
-${list((dishes || []).map((d) => `${d.name}${d.servings ? ` × ${d.servings}` : ''}`))}
+${list((dishes || []).map((d) => `${d.name}${d.servings ? `, ${servingsLabel(d)}` : ''}`))}
 Shopping: ${visit.shoppingRequested ? 'SHOPPING REQUESTED (+AED 50)' : 'Client buys the ingredients'}
 Special requests: ${visit.specialRequests || visit.notes || 'None'}
 

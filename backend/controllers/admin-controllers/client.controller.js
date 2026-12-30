@@ -211,7 +211,8 @@ exports.scheduleVisitForClient = async (req, res, next) => {
         return {
           dishId: id,
           course: d?.type || 'main',
-          servings: clampServings(raw && typeof raw === 'object' ? raw.servings : undefined, guests),
+          servings: d?.isBatch ? 2 : clampServings(raw && typeof raw === 'object' ? raw.servings : undefined, guests),
+          isBatch: Boolean(d?.isBatch),
         };
       });
 
@@ -324,6 +325,7 @@ exports.getVisitMenu = async (req, res, next) => {
           name: d.dishName || dish?.name || 'Dish no longer available',
           course: d.course,
           servings: d.servings,
+          isBatch: Boolean(d.isBatch),
           customNotes: d.customNotes || '',
           adjustedIngredients: (d.adjustedIngredients || []).map(({ name, qty, unit, substitution, exclusion }) => ({ name, qty, unit, substitution, exclusion })),
           allergens: Array.isArray(d.allergens) ? d.allergens : null,
@@ -378,6 +380,7 @@ exports.adjustVisitRecipes = async (req, res, next) => {
     const updatedDishes = dishes.map((d, i) => {
       const before = previous.get(ids[i]);
       const dish = byId.get(ids[i]);
+      const isBatch = d.isBatch === true;
       const adjusted = (Array.isArray(d.adjustedIngredients) ? d.adjustedIngredients : [])
         .slice(0, 100)
         .map((ing) => ({
@@ -392,7 +395,8 @@ exports.adjustVisitRecipes = async (req, res, next) => {
         dishId: ids[i],
         dishName: before?.dishName || dish?.name || '',
         course: dish?.type || before?.course || 'main',
-        servings: Number(d.servings),
+        servings: isBatch ? 2 : Number(d.servings),
+        isBatch,
         customNotes: d.customNotes === undefined ? before?.customNotes || '' : cleanText(d.customNotes, 500),
         allergens: Array.isArray(d.allergens) ? [...new Set(d.allergens.map((a) => cleanText(a, 80)).filter(Boolean))] : null,
         adjustedIngredients: adjusted,

@@ -22,6 +22,11 @@ const VisitDishSchema = new mongoose.Schema(
       max: 6,
       default: 2,
     },
+    // Copied from the dish when it is added. A batch keeps servings at 2, so its recipe is used exactly once.
+    isBatch: {
+      type: Boolean,
+      default: false,
+    },
     // Dish name as recorded on this booking (filled on save)
     dishName: {
       type: String,

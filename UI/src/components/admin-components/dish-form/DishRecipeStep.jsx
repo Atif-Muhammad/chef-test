@@ -20,6 +20,16 @@ export default function DishRecipeStep({
 }) {
   return (
     <div className="dish-step-recipe">
+      <ToggleSwitch
+        id="isBatch"
+        label="Made as 1 batch"
+        description="For a loaf, cake or tray. Clients see 1 Batch instead of servings, and the amounts below are used once."
+        checked={Boolean(formData.isBatch)}
+        onChange={(val) => onFieldChange('isBatch', val)}
+        disabled={disabled}
+        style={{ marginBottom: '12px' }}
+      />
+
       {/* Master Ingredients Editor */}
       <IngredientsEditor
         ingredients={ingredients}
@@ -29,6 +39,7 @@ export default function DishRecipeStep({
         onRemoveRow={onRemoveIngredient}
         disabled={disabled}
         error={errors.ingredients}
+        isBatch={Boolean(formData.isBatch)}
       />
 
       {/* Secret Admin-Only Cooking Instructions */}

@@ -6,7 +6,7 @@ import { LockIcon, TrashIcon } from '../../shared/Icons';
 
 /**
  * IngredientsEditor
- * Manages master recipe ingredients based on standard 2 servings (qtyPer2).
+ * Manages master recipe ingredients for 2 servings, or for the whole batch when `isBatch` (qtyPer2).
  * Autocompletes ingredient names from master ingredients list.
  */
 export default function IngredientsEditor({
@@ -17,6 +17,7 @@ export default function IngredientsEditor({
   onRemoveRow,
   disabled = false,
   error = '',
+  isBatch = false,
   className = '',
   style = {},
 }) {
@@ -68,7 +69,7 @@ export default function IngredientsEditor({
       >
         <div>
           <label className="ingredients-editor-title" style={{ fontWeight: 700, fontSize: '0.8rem', color: error ? 'var(--color-danger)' : 'var(--color-text, #1e1b16)' }}>
-            Recipe Ingredients <span style={{ color: 'var(--color-danger)' }}>*</span> (Standard 2 Servings Base)
+            Recipe Ingredients <span style={{ color: 'var(--color-danger)' }}>*</span> ({isBatch ? 'For 1 Batch' : 'Standard 2 Servings Base'})
           </label>
           <span
             className="ingredients-editor-help"
@@ -81,7 +82,7 @@ export default function IngredientsEditor({
               marginTop: '1px',
             }}
           >
-            <LockIcon size={12} color="#9a3412" /> All ingredient quantities (qtyPer2) are confidential to the chef and scaled automatically for shopping lists.
+            <LockIcon size={12} color="#9a3412" /> All ingredient quantities (qtyPer2) are confidential to the chef and {isBatch ? 'used once per booking' : 'scaled automatically'} for shopping lists.
           </span>
           <span style={{ display: 'block', fontSize: '0.68rem', color: keyCount ? '#2e3b12' : 'var(--color-text-muted, #716c62)', marginTop: '3px' }}>
             {keyCount
@@ -144,7 +145,7 @@ export default function IngredientsEditor({
               Ingredient Name
             </span>
             <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#4a453e', textAlign: 'right' }}>
-              Qty / 2
+              {isBatch ? 'Qty' : 'Qty / 2'}
             </span>
             <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#4a453e' }}>
               Unit

@@ -1,4 +1,5 @@
 const { isSlotBookable } = require('../../utils/bookingWindow');
+const { servingsLabel } = require('../../utils/servings');
 const { toClientList } = require('../../services/shared/shoppingGroups');
 const Visit = require('../../models/user-models/Visit');
 const Dish = require('../../models/shared/Dish');
@@ -17,16 +18,16 @@ const {
  */
 async function describeMenuChanges(before, visit, dishMap) {
   const changes = [];
-  const prev = new Map(before.dishes.map((d) => [String(d.dishId), d.servings]));
-  const next = new Map(visit.dishes.map((d) => [String(d.dishId), d.servings]));
+  const prev = new Map(before.dishes.map((d) => [String(d.dishId), servingsLabel(d)]));
+  const next = new Map(visit.dishes.map((d) => [String(d.dishId), servingsLabel(d)]));
   const removedIds = [...prev.keys()].filter((id) => !next.has(id));
   const removedNames = removedIds.length
     ? (await Dish.find({ _id: { $in: removedIds } }).select('name').lean()).map((d) => d.name)
     : [];
   const nameOf = (id) => dishMap.get(id)?.name || 'a dish';
-  for (const [id, servings] of next) {
-    if (!prev.has(id)) changes.push(`Added ${nameOf(id)} (${servings} servings)`);
-    else if (prev.get(id) !== servings) changes.push(`${nameOf(id)}: ${prev.get(id) || '?'} → ${servings} servings`);
+  for (const [id, label] of next) {
+    if (!prev.has(id)) changes.push(`Added ${nameOf(id)} (${label})`);
+    else if (prev.get(id) !== label) changes.push(`${nameOf(id)}: ${prev.get(id)} → ${label}`);
   }
   removedNames.forEach((n) => changes.push(`Removed ${n}`));
   if (before.visitDate && new Date(before.visitDate).toDateString() !== new Date(visit.visitDate).toDateString()) {
@@ -220,7 +221,8 @@ exports.createVisitSelection = async (req, res, next) => {
     const visitDishes = dishes.map((d, i) => ({
       dishId: d.dishId,
       course: dishMap.get(d.dishId.toString()).type || 'main',
-      servings: dishServings[i],
+      servings: dishMap.get(d.dishId.toString()).isBatch ? MIN_SERVINGS : dishServings[i],
+      isBatch: Boolean(dishMap.get(d.dishId.toString()).isBatch),
       // Chef Missy's own changes to a dish survive a re-submission
       ...(({ dishName, adjustedIngredients, allergens, customNotes } = {}) => ({ dishName, adjustedIngredients, allergens, customNotes }))(
         alreadyOn.get(String(d.dishId))
@@ -236,7 +238,7 @@ exports.createVisitSelection = async (req, res, next) => {
     const before =
       targetVisit && Array.isArray(targetVisit.dishes) && targetVisit.dishes.length > 0
         ? {
-            dishes: targetVisit.dishes.map((d) => ({ dishId: d.dishId, servings: d.servings })),
+            dishes: targetVisit.dishes.map((d) => ({ dishId: d.dishId, servings: d.servings, isBatch: d.isBatch })),
             visitDate: targetVisit.visitDate,
             arrivalWindow: targetVisit.arrivalWindow,
             shoppingRequested: targetVisit.shoppingRequested,
@@ -320,6 +322,7 @@ exports.createVisitSelection = async (req, res, next) => {
         name: dishMap.get(d.dishId.toString()).name,
         course: d.course,
         servings: d.servings,
+        isBatch: d.isBatch,
       }));
       await Promise.all([
         sendSubmissionConfirmation(user, visit, emailDishes).catch((err) =>
@@ -388,7 +391,7 @@ exports.getVisitHistory = async (req, res, next) => {
       .sort({ visitDate: -1 })
       .populate({
         path: 'dishes.dishId',
-        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
+        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
       });
 
     if (isPaginated) {
@@ -424,7 +427,7 @@ exports.getVisitByDate = async (req, res, next) => {
       status: { $ne: 'cancelled' },
     }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {
@@ -463,7 +466,7 @@ exports.getVisitById = async (req, res, next) => {
     const { id } = req.params;
     const visit = await Visit.findOne({ _id: id, userId: req.user.id }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive spiceLevel ageGroups isPublished',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {

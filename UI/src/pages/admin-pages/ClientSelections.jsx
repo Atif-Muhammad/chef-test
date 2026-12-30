@@ -7,7 +7,7 @@ import { askConfirm, showAlert } from '../../utils/dialogs';
 import ServingsStepper from '../../components/shared/ServingsStepper';
 import RescheduleDialog from '../../components/admin-components/RescheduleDialog';
 import RecipeDialog from '../../components/admin-components/RecipeDialog';
-import { clampServings, servingsSummary, dishServings as visitDishServings, servingsText } from '../../utils/shopping';
+import { clampServings, servingsSummary, dishServings as visitDishServings, dishServingsLabel, servingsText } from '../../utils/shopping';
 import { SLOT_TIMES, slotOf } from '../../utils/bookingWindow';
 import { bookingNo } from '../../utils/bookingNumber';
 import { allergensMatch } from '../../utils/allergens';
@@ -1249,8 +1249,7 @@ export default function ClientSelections() {
                           )}
                         </div>
                         <div style={{ textAlign: 'right' }}>
-                          <span style={{ fontWeight: 700, color: 'var(--color-primary, #2e3b12)' }}>× {visitDishServings(item, detailModalVisit)}</span>
-                          <span style={{ fontSize: '0.62rem', color: '#716c62', display: 'block' }}>servings</span>
+                          <span style={{ fontWeight: 700, color: 'var(--color-primary, #2e3b12)', whiteSpace: 'nowrap' }}>{dishServingsLabel(item, detailModalVisit)}</span>
                         </div>
                       </button>
                     );
@@ -2366,6 +2365,7 @@ export default function ClientSelections() {
                     >
                       <span style={{ fontWeight: 600, color: '#1e1b16' }}>{dish.name}</span>
                       <ServingsStepper
+                        isBatch={dish.isBatch}
                         value={clampServings(createForm.dishServings?.[dish._id], clampServings(createForm.servings))}
                         onChange={(n) =>
                           setCreateForm((prev) => ({ ...prev, dishServings: { ...(prev.dishServings || {}), [dish._id]: n } }))

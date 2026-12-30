@@ -58,7 +58,8 @@ const fromCatalogue = (d, servings) => {
     dishId: d._id,
     name: d.name,
     course: d.type || 'main',
-    servings,
+    servings: d.isBatch ? 2 : servings,
+    isBatch: Boolean(d.isBatch),
     customNotes: '',
     allergens: null,
     isDeleted: false,
@@ -73,6 +74,7 @@ const toPayload = (dishes) =>
   dishes.map((d) => ({
     dishId: d.dishId,
     servings: d.servings,
+    isBatch: d.isBatch,
     customNotes: d.customNotes,
     allergens: d.allergens,
     adjustedIngredients: sameRows(d.rows, recipeRows(d)) ? [] : d.rows.filter((r) => r.name.trim()).map(toRow),
@@ -216,7 +218,7 @@ export default function EditMenu() {
                     </span>
                   )}
                 </div>
-                <ServingsStepper value={d.servings} onChange={(n) => patch(d.dishId, { servings: n })} disabled={!editable} />
+                <ServingsStepper isBatch={d.isBatch} value={d.servings} onChange={(n) => patch(d.dishId, { servings: n })} disabled={!editable} />
                 <Button variant="outline" size="sm" onClick={() => setOpenId(isOpen ? null : d.dishId)} aria-expanded={isOpen}>
                   Ingredients <ChevronDown size={13} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
                 </Button>
@@ -229,7 +231,7 @@ export default function EditMenu() {
 
               {isOpen && (
                 <fieldset disabled={!editable} style={{ border: 'none', borderTop: '1px solid #f2ede4', margin: 0, padding: '12px 14px', minWidth: 0 }}>
-                  <p style={{ ...muted, margin: '0 0 8px' }}>Amounts are for 2 servings and scale with this dish’s servings.</p>
+                  <p style={{ ...muted, margin: '0 0 8px' }}>{d.isBatch ? 'Amounts are for 1 batch.' : 'Amounts are for 2 servings and scale with this dish’s servings.'}</p>
                   <div className="admin-table-scroll">
                     <div style={{ minWidth: '560px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <div className="edit-menu-row" style={{ ...muted, fontWeight: 600 }}>

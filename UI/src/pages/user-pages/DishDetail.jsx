@@ -383,6 +383,27 @@ export default function DishDetail() {
               Extra Prep Time
             </span>
           )}
+          {currentDish.isBatch && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: '12px',
+                right: '12px',
+                backgroundColor: 'rgba(46, 59, 18, 0.95)',
+                color: '#ffffff',
+                fontSize: '0.70rem',
+                fontWeight: 600,
+                padding: '3px 9px',
+                borderRadius: '4px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                boxShadow: 'none',
+              }}
+            >
+              1 Batch
+            </span>
+          )}
         </div>
 
         {/* Right Column: Meta + Title + Tags + Safety Box + Action Buttons */}

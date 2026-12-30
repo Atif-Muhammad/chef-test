@@ -1,5 +1,5 @@
 const env = require('../../config/env');
-const { servingsSummary } = require('../servings');
+const { servingsSummary, servingsLabel } = require('../servings');
 
 module.exports = ({ client, visit, dishes }) => {
   const visitDateFormatted = new Date(visit.visitDate).toLocaleDateString('en-GB', {
@@ -21,7 +21,7 @@ Menu Summary:
 - Shopping: ${visit.shoppingRequested ? 'SHOPPING REQUESTED (+AED 50)' : 'Client buys the ingredients'}
 - Servings: ${servingsSummary(visit)}
 - Total Dishes: ${(dishes || visit.dishes || []).length}
-${(dishes || []).map((d) => `  • ${d.name}${d.servings ? ` × ${d.servings}` : ''}`).join('\n')}
+${(dishes || []).map((d) => `  • ${d.name}${d.servings ? `, ${servingsLabel(d)}` : ''}`).join('\n')}
 
 Review this request and confirm the appointment:
 ${env.CLIENT_URL}/admin/selections?visitId=${visit._id}
