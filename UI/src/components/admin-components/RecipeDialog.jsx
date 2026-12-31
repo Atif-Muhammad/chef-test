@@ -5,10 +5,11 @@ import Dialog from '../shared/Dialog';
 import { CategoryBadge, DietaryBadge, AllergenBadge } from '../shared/DataTable';
 import { FREEZER_LABELS } from '../../utils/freezer';
 import { ageLabel } from '../../utils/ageGroups';
+import { BATCH, batchLabel } from '../../utils/shopping';
 import { LockIcon, EditIcon, CameraIcon } from '../shared/Icons';
 
 /**
- * Chef Missy's full recipe with amounts for 2 to 6 servings, or for the whole batch of a batch dish.
+ * Chef Missy's full recipe with amounts for 2 to 6 servings, or 1 to 3 batches of a batch dish.
  * With `visitDish` (a dish of a booking) it starts at the booked servings and uses that booking's own ingredient
  * changes and allergens, the same way the shopping list does (backend shoppingList.service.js).
  */
@@ -209,7 +210,7 @@ export default function RecipeDialog({ dish, visitDish = null, bookedServings = 
                     color: '#9a3412',
                   }}
                 >
-                  {isBatch ? '1 Batch' : 'Standard Base: 2 Servings'}
+                  {isBatch ? batchLabel(BATCH, (visitDish || dish).batchYield) : 'Standard Base: 2 Servings'}
                 </span>
                 {dish.isTimeIntensive && (
                   <span
@@ -257,32 +258,30 @@ export default function RecipeDialog({ dish, visitDish = null, bookedServings = 
                 >
                   Exact Ingredients
                 </div>
-                {!isBatch && (
-                  <div role="group" aria-label="Preview amounts for servings" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span style={{ fontSize: '0.66rem', color: '#716c62', marginRight: '2px' }}>Servings</span>
-                    {[2, 3, 4, 5, 6].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        aria-pressed={servings === n}
-                        onClick={() => setServings(n)}
-                        style={{
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: '4px',
-                          border: '1px solid #d6ccbe',
-                          backgroundColor: servings === n ? 'var(--color-primary, #2e3b12)' : '#ffffff',
-                          color: servings === n ? '#ffffff' : '#4a453e',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div role="group" aria-label={`Preview amounts for ${isBatch ? 'batches' : 'servings'}`} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '0.66rem', color: '#716c62', marginRight: '2px' }}>{isBatch ? 'Batches' : 'Servings'}</span>
+                  {(isBatch ? [2, 4, 6] : [2, 3, 4, 5, 6]).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={servings === n}
+                      onClick={() => setServings(n)}
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '4px',
+                        border: '1px solid #d6ccbe',
+                        backgroundColor: servings === n ? 'var(--color-primary, #2e3b12)' : '#ffffff',
+                        color: servings === n ? '#ffffff' : '#4a453e',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isBatch ? n / BATCH : n}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {(adjusted || visitDish?.customNotes) && (
@@ -309,7 +308,7 @@ export default function RecipeDialog({ dish, visitDish = null, bookedServings = 
                           Ingredient
                         </th>
                         <th style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600, color: '#4a453e', width: '70px' }}>
-                          {isBatch ? '1 batch' : `For ${servings}`}
+                          {isBatch ? batchLabel(servings) : `For ${servings}`}
                         </th>
                         <th style={{ padding: '5px 8px', textAlign: 'left', fontWeight: 600, color: '#4a453e', width: '60px' }}>
                           Unit

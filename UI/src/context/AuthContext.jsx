@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api, { onSessionEnded } from '../config/shared/api';
-import { clampServings } from '../utils/shopping';
+import { clampServings, keepBatches } from '../utils/shopping';
 
 const AuthContext = createContext(null);
 
@@ -148,7 +148,9 @@ export function AuthProvider({ children }) {
   };
 
   // Servings: cart.guests is the starting number for every dish; cart.dishServings holds per-dish changes (2-6)
-  const getDishServings = (dishId) => clampServings(cart.dishServings?.[dishId], clampServings(cart.guests));
+  // (a batch dish is 1 batch unless Chef Missy set more on the booking)
+  const getDishServings = (dishId) =>
+    clampServings(cart.dishServings?.[dishId], cart.dishes.find((d) => d._id === dishId)?.isBatch ? undefined : clampServings(cart.guests));
   const setDishServings = (dishId, servings) => {
     const dishServings = { ...(cartRef.current.dishServings || {}), [dishId]: clampServings(servings) };
     updateCartDetails({ dishServings });
@@ -156,7 +158,7 @@ export function AuthProvider({ children }) {
   // Changing the starting number applies it to every dish
   const setStartingServings = (servings) => {
     const value = clampServings(servings);
-    updateCartDetails({ guests: value, adults: value, dishServings: {} });
+    updateCartDetails({ guests: value, adults: value, dishServings: keepBatches(cartRef.current.dishes, cartRef.current.dishServings) });
   };
 
   // cartRef is updated straight away so an addToCart in the same tick (e.g. "use menu again") keeps these details

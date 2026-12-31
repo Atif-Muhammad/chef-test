@@ -13,7 +13,7 @@ import RescheduleDialog from '../../components/admin-components/RescheduleDialog
 import CustomDishDialog from '../../components/admin-components/CustomDishDialog';
 import { UNITS } from './ManageIngredients';
 import { allergensMatch } from '../../utils/allergens';
-import { clampServings } from '../../utils/shopping';
+import { BATCH, clampServings } from '../../utils/shopping';
 import { formatArrivalWindow, formatLocalDate } from '../../utils/formatters';
 
 const MAX_DISHES = 7;
@@ -58,8 +58,9 @@ const fromCatalogue = (d, servings) => {
     dishId: d._id,
     name: d.name,
     course: d.type || 'main',
-    servings: d.isBatch ? 2 : servings,
+    servings: d.isBatch ? BATCH : servings,
     isBatch: Boolean(d.isBatch),
+    batchYield: d.batchYield || '',
     customNotes: '',
     allergens: null,
     isDeleted: false,
@@ -212,6 +213,7 @@ export default function EditMenu() {
                     {d.isDeleted && <span style={tag('#f3f4f6', '#4b5563')}>No longer in the catalogue</span>}
                   </div>
                   <span style={{ ...muted, textTransform: 'capitalize' }}>{d.course}</span>
+                  {d.isBatch && d.batchYield && <span style={muted}> · 1 batch makes {d.batchYield}</span>}
                   {conflicts.length > 0 && (
                     <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: '#b91c1c', fontWeight: 600 }}>
                       <AlertTriangle size={12} /> Contains {conflicts.join(', ')}, which this client is allergic to
@@ -231,7 +233,7 @@ export default function EditMenu() {
 
               {isOpen && (
                 <fieldset disabled={!editable} style={{ border: 'none', borderTop: '1px solid #f2ede4', margin: 0, padding: '12px 14px', minWidth: 0 }}>
-                  <p style={{ ...muted, margin: '0 0 8px' }}>{d.isBatch ? 'Amounts are for 1 batch.' : 'Amounts are for 2 servings and scale with this dish’s servings.'}</p>
+                  <p style={{ ...muted, margin: '0 0 8px' }}>{d.isBatch ? 'Amounts are for 1 batch and scale with the number of batches.' : 'Amounts are for 2 servings and scale with this dish’s servings.'}</p>
                   <div className="admin-table-scroll">
                     <div style={{ minWidth: '560px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <div className="edit-menu-row" style={{ ...muted, fontWeight: 600 }}>

@@ -1,4 +1,4 @@
-import { clampServings, dishServings } from './shopping';
+import { BATCH, clampServings, dishServings } from './shopping';
 
 /**
  * Splits a past menu into dishes that can go on a new one and the names of those that can't any more
@@ -9,7 +9,7 @@ export function reusableMenu(visit) {
   const unavailable = [];
   (visit?.dishes || []).forEach((item) => {
     const dish = item.dishId && typeof item.dishId === 'object' ? item.dishId : null;
-    if (dish?._id && dish.isPublished !== false) available.push({ dish, servings: clampServings(dishServings(item, visit)) });
+    if (dish?._id && dish.isPublished !== false) available.push({ dish, servings: dish.isBatch ? BATCH : clampServings(dishServings(item, visit)) });
     else unavailable.push(dish?.name || 'A dish');
   });
   return { available, unavailable };

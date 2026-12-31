@@ -18,8 +18,10 @@ const {
  */
 async function describeMenuChanges(before, visit, dishMap) {
   const changes = [];
-  const prev = new Map(before.dishes.map((d) => [String(d.dishId), servingsLabel(d)]));
-  const next = new Map(visit.dishes.map((d) => [String(d.dishId), servingsLabel(d)]));
+  // Without the yield: a new yield text isn't something the client changed
+  const amountOf = (d) => servingsLabel({ servings: d.servings, isBatch: d.isBatch });
+  const prev = new Map(before.dishes.map((d) => [String(d.dishId), amountOf(d)]));
+  const next = new Map(visit.dishes.map((d) => [String(d.dishId), amountOf(d)]));
   const removedIds = [...prev.keys()].filter((id) => !next.has(id));
   const removedNames = removedIds.length
     ? (await Dish.find({ _id: { $in: removedIds } }).select('name').lean()).map((d) => d.name)
@@ -218,11 +220,14 @@ exports.createVisitSelection = async (req, res, next) => {
       });
     }
 
+    // Clients get one batch; if Chef Missy already set more on this booking, that stays
+    const batchFor = (id) => (alreadyOn.get(id)?.isBatch ? alreadyOn.get(id).servings : MIN_SERVINGS);
     const visitDishes = dishes.map((d, i) => ({
       dishId: d.dishId,
       course: dishMap.get(d.dishId.toString()).type || 'main',
-      servings: dishMap.get(d.dishId.toString()).isBatch ? MIN_SERVINGS : dishServings[i],
+      servings: dishMap.get(d.dishId.toString()).isBatch ? batchFor(String(d.dishId)) : dishServings[i],
       isBatch: Boolean(dishMap.get(d.dishId.toString()).isBatch),
+      batchYield: dishMap.get(d.dishId.toString()).isBatch ? dishMap.get(d.dishId.toString()).batchYield : '',
       // Chef Missy's own changes to a dish survive a re-submission
       ...(({ dishName, adjustedIngredients, allergens, customNotes } = {}) => ({ dishName, adjustedIngredients, allergens, customNotes }))(
         alreadyOn.get(String(d.dishId))
@@ -323,6 +328,7 @@ exports.createVisitSelection = async (req, res, next) => {
         course: d.course,
         servings: d.servings,
         isBatch: d.isBatch,
+        batchYield: d.batchYield,
       }));
       await Promise.all([
         sendSubmissionConfirmation(user, visit, emailDishes).catch((err) =>
@@ -391,7 +397,7 @@ exports.getVisitHistory = async (req, res, next) => {
       .sort({ visitDate: -1 })
       .populate({
         path: 'dishes.dishId',
-        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
+        select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch batchYield spiceLevel ageGroups isPublished',
       });
 
     if (isPaginated) {
@@ -427,7 +433,7 @@ exports.getVisitByDate = async (req, res, next) => {
       status: { $ne: 'cancelled' },
     }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch batchYield spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {
@@ -466,7 +472,7 @@ exports.getVisitById = async (req, res, next) => {
     const { id } = req.params;
     const visit = await Visit.findOne({ _id: id, userId: req.user.id }).populate({
       path: 'dishes.dishId',
-      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch spiceLevel ageGroups isPublished',
+      select: 'name description photoUrl cuisineTags dietaryTags allergens type isTimeIntensive isBatch batchYield spiceLevel ageGroups isPublished',
     });
 
     if (!visit) {

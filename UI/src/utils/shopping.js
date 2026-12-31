@@ -54,13 +54,29 @@ export const clampServings = (n, fallback = MIN_SERVINGS) => {
 /** Servings of one dish on a booking; bookings from before per-dish servings use the booking's number. */
 export const dishServings = (visitDish, visit) => Number(visitDish?.servings) || Number(visit?.guests) || MIN_SERVINGS;
 
-/** "4 servings", or "1 batch" for a dish sold as a whole batch. */
-export const dishServingsLabel = (visitDish, visit) => (visitDish?.isBatch ? '1 batch' : `${dishServings(visitDish, visit)} servings`);
+// A batch counts as 2 servings (recipes are stored per 2), so 2, 4 or 6 = 1, 2 or 3 batches.
+export const BATCH = 2;
+/** "1 batch", "2 batches", "1 batch (9 muffins)" or "2 batches (9 muffins each)" */
+export const batchLabel = (servings = BATCH, batchYield = '') => {
+  const n = servings / BATCH;
+  return `${n} ${n === 1 ? 'batch' : 'batches'}${batchYield ? ` (${batchYield}${n > 1 ? ' each' : ''})` : ''}`;
+};
+/** The per-dish numbers of batch dishes only: changing the servings of a whole menu leaves these alone. */
+export const keepBatches = (dishes, servings = {}) =>
+  Object.fromEntries(dishes.filter((d) => d.isBatch && servings[d._id]).map((d) => [d._id, servings[d._id]]));
+
+/** "4 servings", or the batches of a dish sold as a whole batch. */
+export const dishServingsLabel = (visitDish, visit) =>
+  visitDish?.isBatch ? batchLabel(visitDish.servings, visitDish.batchYield) : `${dishServings(visitDish, visit)} servings`;
 
 /** "2 per dish" or "2–4 per dish"; batch dishes don't count, unless they are all there is: "1 batch per dish" */
 export function servingsSummary(visit) {
   const dishes = visit?.dishes || [];
-  if (dishes.length && dishes.every((d) => d.isBatch)) return '1 batch per dish';
+  if (dishes.length && dishes.every((d) => d.isBatch)) {
+    const n = dishes.map((d) => (d.servings || BATCH) / BATCH);
+    const [min, max] = [Math.min(...n), Math.max(...n)];
+    return `${min === max ? batchLabel(min * BATCH) : `${min}–${max} batches`} per dish`;
+  }
   const list = dishes.filter((d) => !d.isBatch).map((d) => dishServings(d, visit));
   if (!list.length) return `${visit?.guests || MIN_SERVINGS}`;
   const min = Math.min(...list);

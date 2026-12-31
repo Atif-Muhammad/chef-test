@@ -401,7 +401,7 @@ export default function DishDetail() {
                 boxShadow: 'none',
               }}
             >
-              1 Batch
+              1 Batch{currentDish.batchYield && ` (${currentDish.batchYield})`}
             </span>
           )}
         </div>

@@ -7,7 +7,7 @@ import { askConfirm, showAlert } from '../../utils/dialogs';
 import ServingsStepper from '../../components/shared/ServingsStepper';
 import RescheduleDialog from '../../components/admin-components/RescheduleDialog';
 import RecipeDialog from '../../components/admin-components/RecipeDialog';
-import { clampServings, servingsSummary, dishServings as visitDishServings, dishServingsLabel, servingsText } from '../../utils/shopping';
+import { BATCH, keepBatches, clampServings, servingsSummary, dishServings as visitDishServings, dishServingsLabel, servingsText } from '../../utils/shopping';
 import { SLOT_TIMES, slotOf } from '../../utils/bookingWindow';
 import { bookingNo } from '../../utils/bookingNumber';
 import { allergensMatch } from '../../utils/allergens';
@@ -59,6 +59,7 @@ export default function ClientSelections() {
 
   // Modals
   const [detailModalVisit, setDetailModalVisit] = useState(null);
+  const createDishServings = (d) => clampServings(createForm.dishServings?.[d._id], d.isBatch ? BATCH : clampServings(createForm.servings));
   const [recipeItem, setRecipeItem] = useState(null); // the booked dish whose recipe is open
   const recipeQuery = useQuery({ queryKey: [`/admin/dishes/${recipeItem?.dishId._id}`], enabled: Boolean(recipeItem) });
   const [linkCopied, setLinkCopied] = useState(false);
@@ -389,7 +390,7 @@ export default function ClientSelections() {
         dishes: createForm.selectedDishes.map((d) => ({
           dishId: d._id,
           course: d.type || 'main',
-          servings: clampServings(createForm.dishServings?.[d._id], clampServings(createForm.servings)),
+          servings: createDishServings(d),
         })),
       };
 
@@ -2200,7 +2201,7 @@ export default function ClientSelections() {
                 <span style={{ fontSize: '0.70rem', color: '#716c62', marginBottom: '4px' }}>Servings per dish</span>
                 <ServingsStepper
                   value={clampServings(createForm.servings)}
-                  onChange={(n) => setCreateForm((prev) => ({ ...prev, servings: n, dishServings: {} }))}
+                  onChange={(n) => setCreateForm((prev) => ({ ...prev, servings: n, dishServings: keepBatches(prev.selectedDishes, prev.dishServings) }))}
                 />
               </div>
             </div>
@@ -2366,7 +2367,7 @@ export default function ClientSelections() {
                       <span style={{ fontWeight: 600, color: '#1e1b16' }}>{dish.name}</span>
                       <ServingsStepper
                         isBatch={dish.isBatch}
-                        value={clampServings(createForm.dishServings?.[dish._id], clampServings(createForm.servings))}
+                        value={createDishServings(dish)}
                         onChange={(n) =>
                           setCreateForm((prev) => ({ ...prev, dishServings: { ...(prev.dishServings || {}), [dish._id]: n } }))
                         }

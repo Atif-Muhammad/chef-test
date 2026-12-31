@@ -82,7 +82,7 @@ export default function IngredientsEditor({
               marginTop: '1px',
             }}
           >
-            <LockIcon size={12} color="#9a3412" /> All ingredient quantities (qtyPer2) are confidential to the chef and {isBatch ? 'used once per booking' : 'scaled automatically'} for shopping lists.
+            <LockIcon size={12} color="#9a3412" /> All ingredient quantities (qtyPer2) are confidential to the chef and scaled automatically for shopping lists.
           </span>
           <span style={{ display: 'block', fontSize: '0.68rem', color: keyCount ? '#2e3b12' : 'var(--color-text-muted, #716c62)', marginTop: '3px' }}>
             {keyCount

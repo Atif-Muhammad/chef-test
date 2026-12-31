@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
-import { MIN_SERVINGS, MAX_SERVINGS } from '../../utils/shopping';
+import { BATCH, batchLabel, MIN_SERVINGS, MAX_SERVINGS } from '../../utils/shopping';
 
 /**
  * − n + control for servings (2-6). Pressing + at the maximum shows the "contact Chef Missy" hint
- * instead of going higher. A dish sold as a batch (isBatch) just says "1 batch".
+ * instead of going higher. With isBatch it counts batches, 1 to 3 (saved as 2, 4 or 6).
  */
 export default function ServingsStepper({ value, onChange, size = 'sm', label = 'servings', showHint = true, disabled = false, isBatch = false }) {
   const [hint, setHint] = useState(false);
   const current = Number(value) || MIN_SERVINGS;
+  const step = isBatch ? BATCH : 1;
+  const unit = isBatch ? 'batches' : label;
   const dim = size === 'lg' ? 34 : 26;
   const font = size === 'lg' ? '0.86rem' : '0.74rem';
 
-  if (isBatch) return <span style={{ fontSize: font, fontWeight: 700, color: '#1a1814', whiteSpace: 'nowrap' }}>1 batch</span>;
-
   const change = (delta) => {
-    const next = current + delta;
+    const next = current + delta * step;
     if (next > MAX_SERVINGS) {
       setHint(true);
       return;
@@ -43,7 +43,7 @@ export default function ServingsStepper({ value, onChange, size = 'sm', label = 
 
   return (
     <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} role="group" aria-label={`Number of ${label}`}>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }} role="group" aria-label={`Number of ${unit}`}>
         <button
           type="button"
           onClick={(e) => {
@@ -52,12 +52,12 @@ export default function ServingsStepper({ value, onChange, size = 'sm', label = 
           }}
           disabled={disabled || current <= MIN_SERVINGS}
           style={btn(current > MIN_SERVINGS)}
-          aria-label={`Fewer ${label}`}
+          aria-label={`Fewer ${unit}`}
         >
           −
         </button>
-        <span style={{ minWidth: size === 'lg' ? '64px' : '20px', textAlign: 'center', fontSize: font, fontWeight: 700, color: '#1a1814' }} aria-live="polite">
-          {current}
+        <span style={{ minWidth: size === 'lg' ? '64px' : '20px', whiteSpace: 'nowrap', textAlign: 'center', fontSize: font, fontWeight: 700, color: '#1a1814' }} aria-live="polite">
+          {isBatch ? batchLabel(current) : current}
           {size === 'lg' ? ` ${label}` : ''}
         </span>
         <button
@@ -68,14 +68,14 @@ export default function ServingsStepper({ value, onChange, size = 'sm', label = 
           }}
           disabled={disabled}
           style={btn(current < MAX_SERVINGS)}
-          aria-label={`More ${label}`}
+          aria-label={`More ${unit}`}
         >
           +
         </button>
       </div>
       {showHint && hint && (
         <span style={{ fontSize: '0.66rem', color: '#92400e', lineHeight: 1.3 }}>
-          For more than {MAX_SERVINGS} servings, please contact Chef Missy.
+          {isBatch ? 'Up to 3 batches per dish.' : `For more than ${MAX_SERVINGS} servings, please contact Chef Missy.`}
         </span>
       )}
     </div>

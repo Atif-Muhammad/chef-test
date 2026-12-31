@@ -168,7 +168,7 @@ export default function DishCard({ dish, list = false, isFav, favAnimating = fal
               boxShadow: 'none',
             }}
           >
-            1 Batch
+            1 Batch{dish.batchYield && ` (${dish.batchYield})`}
           </span>
         )}
       </div>

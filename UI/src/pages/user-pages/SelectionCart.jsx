@@ -26,7 +26,7 @@ import { allergensMatch } from '../../utils/allergens';
 import AgeFilterChips from '../../components/user-components/AgeFilterChips';
 import { isMenuSubmitted } from '../../utils/menuState';
 import DateRequestGate from '../../components/user-components/DateRequestGate';
-import { SERVINGS_NOTE, clampServings, dishServings as visitDishServings, servingsSummary, servingsText } from '../../utils/shopping';
+import { SERVINGS_NOTE, batchLabel, clampServings, dishServings as visitDishServings, servingsSummary, servingsText } from '../../utils/shopping';
 import { isSlotBookable, earliestBookableDate, slotOf, SLOT_LABEL } from '../../utils/bookingWindow';
 import KeyIngredients from '../../components/user-components/KeyIngredients';
 import { FREEZER_LABELS } from '../../utils/freezer';
@@ -247,7 +247,8 @@ export default function SelectionCart() {
         const savedServings = {};
         (v.dishes || []).forEach((item) => {
           const id = typeof item.dishId === 'object' ? item.dishId?._id : item.dishId;
-          if (id) savedServings[id] = clampServings(visitDishServings(item, v));
+          // A dish switched to or from "1 batch" since then starts fresh: old servings aren't batches
+          if (id && Boolean(item.isBatch) === Boolean(item.dishId?.isBatch)) savedServings[id] = clampServings(visitDishServings(item, v));
         });
 
         updateCartDetails({
@@ -1595,8 +1596,14 @@ export default function SelectionCart() {
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              {!dish.isBatch && <span style={{ fontSize: '0.68rem', color: '#716c62' }}>Servings</span>}
-                              <ServingsStepper isBatch={dish.isBatch} value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                              {dish.isBatch ? (
+                                <strong style={{ fontSize: '0.74rem', color: '#1a1814' }}>{batchLabel(getDishServings(dish._id), dish.batchYield)}</strong>
+                              ) : (
+                                <>
+                                  <span style={{ fontSize: '0.68rem', color: '#716c62' }}>Servings</span>
+                                  <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                                </>
+                              )}
                             </div>
                             {dish.allergens?.length > 0 && !conflicts && (
                               <span style={{ fontSize: '0.66rem', color: '#716c62' }}>
@@ -2797,8 +2804,14 @@ export default function SelectionCart() {
                               )}
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '5px' }}>
-                              {!dish.isBatch && <span style={{ fontSize: '0.64rem', color: '#716c62' }}>Servings</span>}
-                              <ServingsStepper isBatch={dish.isBatch} value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                              {dish.isBatch ? (
+                                <strong style={{ fontSize: '0.74rem', color: '#1a1814' }}>{batchLabel(getDishServings(dish._id), dish.batchYield)}</strong>
+                              ) : (
+                                <>
+                                  <span style={{ fontSize: '0.64rem', color: '#716c62' }}>Servings</span>
+                                  <ServingsStepper value={getDishServings(dish._id)} onChange={(n) => setDishServings(dish._id, n)} />
+                                </>
+                              )}
                             </div>
                           </div>
                           <button

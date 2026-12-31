@@ -1,6 +1,7 @@
 import React from 'react';
 import IngredientsEditor from './IngredientsEditor';
 import ToggleSwitch from '../../shared/ToggleSwitch';
+import FormInput from '../../shared/FormInput';
 import { LockIcon } from '../../shared/Icons';
 
 /**
@@ -23,12 +24,25 @@ export default function DishRecipeStep({
       <ToggleSwitch
         id="isBatch"
         label="Made as 1 batch"
-        description="For a loaf, cake or tray. Clients see 1 Batch instead of servings, and the amounts below are used once."
+        description="For a loaf, cake or tray. Clients see 1 Batch instead of servings, and the amounts below are for one batch."
         checked={Boolean(formData.isBatch)}
         onChange={(val) => onFieldChange('isBatch', val)}
         disabled={disabled}
         style={{ marginBottom: '12px' }}
       />
+      {formData.isBatch && (
+        <FormInput
+          label="What does 1 batch make?"
+          id="batchYield"
+          value={formData.batchYield || ''}
+          onChange={(e) => onFieldChange('batchYield', e.target.value)}
+          placeholder="e.g. 9 muffins or 1 whole cake"
+          helperText="Clients see it beside the label, like 1 Batch (9 muffins)."
+          maxLength={40}
+          disabled={disabled}
+          optional
+        />
+      )}
 
       {/* Master Ingredients Editor */}
       <IngredientsEditor

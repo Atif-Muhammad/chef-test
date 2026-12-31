@@ -1,4 +1,5 @@
 const Visit = require('../../models/user-models/Visit');
+const { batchServings } = require('../../utils/servings');
 const User = require('../../models/user-models/User');
 const Dish = require('../../models/shared/Dish');
 const { checkAllergyConflicts } = require('../../services/shared/allergyFlag.service');
@@ -211,8 +212,9 @@ exports.scheduleVisitForClient = async (req, res, next) => {
         return {
           dishId: id,
           course: d?.type || 'main',
-          servings: d?.isBatch ? 2 : clampServings(raw && typeof raw === 'object' ? raw.servings : undefined, guests),
+          servings: d?.isBatch ? batchServings(raw?.servings) : clampServings(raw && typeof raw === 'object' ? raw.servings : undefined, guests),
           isBatch: Boolean(d?.isBatch),
+          batchYield: d?.isBatch ? d.batchYield : '',
         };
       });
 
@@ -326,6 +328,7 @@ exports.getVisitMenu = async (req, res, next) => {
           course: d.course,
           servings: d.servings,
           isBatch: Boolean(d.isBatch),
+          batchYield: d.batchYield || '',
           customNotes: d.customNotes || '',
           adjustedIngredients: (d.adjustedIngredients || []).map(({ name, qty, unit, substitution, exclusion }) => ({ name, qty, unit, substitution, exclusion })),
           allergens: Array.isArray(d.allergens) ? d.allergens : null,
@@ -364,7 +367,7 @@ exports.adjustVisitRecipes = async (req, res, next) => {
       return res.status(400).json({ message: 'Each dish can be on the menu only once.' });
     }
     const previous = new Map(visit.dishes.map((d) => [String(d.dishId), d.toObject()]));
-    const found = await Dish.find({ _id: { $in: ids } }).select('name type isTimeIntensive').lean();
+    const found = await Dish.find({ _id: { $in: ids } }).select('name type isTimeIntensive batchYield').lean();
     const byId = new Map(found.map((d) => [String(d._id), d]));
     // A dish deleted from the catalogue can stay on a menu it was already on, but not be added
     if (ids.some((id) => !byId.has(id) && !previous.has(id))) {
@@ -395,8 +398,9 @@ exports.adjustVisitRecipes = async (req, res, next) => {
         dishId: ids[i],
         dishName: before?.dishName || dish?.name || '',
         course: dish?.type || before?.course || 'main',
-        servings: isBatch ? 2 : Number(d.servings),
+        servings: isBatch ? batchServings(d.servings) : Number(d.servings),
         isBatch,
+        batchYield: isBatch ? (dish || before)?.batchYield || '' : '',
         customNotes: d.customNotes === undefined ? before?.customNotes || '' : cleanText(d.customNotes, 500),
         allergens: Array.isArray(d.allergens) ? [...new Set(d.allergens.map((a) => cleanText(a, 80)).filter(Boolean))] : null,
         adjustedIngredients: adjusted,

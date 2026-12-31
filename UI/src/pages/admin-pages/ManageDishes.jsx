@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, SlidersHorizontal, Eye, Edit3, Trash2, FileSpreadsheet } from 'lucide-react';
 import { uniqueAllergens } from '../../utils/allergens';
 import { FREEZER_LABELS } from '../../utils/freezer';
+import { BATCH, batchLabel } from '../../utils/shopping';
 import { ageLabel } from '../../utils/ageGroups';
 import api from '../../config/shared/api';
 import { askConfirm, showAlert } from '../../utils/dialogs';
@@ -802,7 +803,7 @@ export default function ManageDishes() {
           footer={
             <div className="dialog-responsive-footer">
               <span style={{ fontSize: '0.70rem', color: 'var(--color-text-muted)' }}>
-                Recipe for: <strong>{viewDish.isBatch ? '1 Batch' : '2 Servings'}</strong> &bull; {viewDish.categoryId?.name || viewDish.course || 'Uncategorized'}
+                Recipe for: <strong>{viewDish.isBatch ? batchLabel(BATCH, viewDish.batchYield) : '2 Servings'}</strong> &bull; {viewDish.categoryId?.name || viewDish.course || 'Uncategorized'}
               </span>
               <div className="dialog-footer-actions">
                 <button
